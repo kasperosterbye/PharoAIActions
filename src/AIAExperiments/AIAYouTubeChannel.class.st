@@ -134,26 +134,64 @@ AIAYouTubeChannel >> channelEpisodesOnDisk: channelHandle [
 
 { #category : 'channel' }
 AIAYouTubeChannel >> channelUpdate: channelHandle [
-	"Fetch recent episode IDs from YouTube and download those not already on disk."
-	
-	| result youtubeIds localIds newIds episode |
-	self channelBuildInFileSystem: channelHandle.
-	result := self channelEpisodeIds: channelHandle.
-	youtubeIds := result second reject: [ :id | id trim isEmpty ].
-	localIds := self channelEpisodesOnDisk: channelHandle.
-	newIds := youtubeIds reject: [ :id | localIds includes: id ].
-	newIds isEmpty ifTrue: [ ^ self ].
-	episode := AIAYouTubeEpisode new.
-	episode channel: channelHandle.
-	"newIds do: [ :id |
-		episode episodeFetch: id.
-		episode episodeMeta: id ]."
-	[ :job |
-		newIds withIndexDo: [ :id :index |
-			job
-				title: 'Transcribing ' , channelHandle asString , ' (' , index asString , ' of ' , newIds size asString , ')';
-				progress: (index - 1) / newIds size.
-			episode episodeMeta: id.
-			episode episodeFetch: id ].
-		job progress: 1 ] asJob run
+    "Update episode metadata and optionally transcripts."
+
+    | configuration automatic result youtubeIds episode file |
+
+    file := (AIAYouTubeUI channelDictionary, 'channels.txt')
+        asFileReference.
+
+    configuration := AIAYouTubeConfiguration
+        fromString: file contents.
+
+    automatic := configuration
+        automaticallyDownloadEpisodesFor: channelHandle asString.
+
+    self channelBuildInFileSystem: channelHandle.
+
+    result := self channelEpisodeIds: channelHandle.
+
+    youtubeIds := result second reject: [ :id |
+        id trimBoth isEmpty ].
+
+    youtubeIds isEmpty ifTrue: [ ^ self ].
+
+    episode := AIAYouTubeEpisode new.
+    episode channel: channelHandle.
+
+    [ :job |
+        youtubeIds withIndexDo: [ :id :index |
+            job
+                title: 'Updating ', channelHandle asString,
+                    ' (', index asString, ' of ',
+                    youtubeIds size asString, ')';
+                progress: (index - 1) / youtubeIds size.
+
+            self
+                channelUpdateEpisode: id
+                using: episode
+                downloadTranscript: automatic
+        ].
+
+        job progress: 1
+    ] asJob run
+]
+
+{ #category : 'as yet unclassified' }
+AIAYouTubeChannel >> channelUpdateEpisode: episodeId using: anEpisode downloadTranscript: automatic [
+    | metadataFile transcriptFile directory |
+
+    directory := anEpisode episodePath: episodeId.
+
+    metadataFile := File named:
+        directory, episodeId, '_meta.txt'.
+
+    transcriptFile := File named:
+        directory, episodeId, '.txt'.
+
+    metadataFile exists ifFalse: [
+        anEpisode episodeMeta: episodeId ].
+
+    (automatic and: [ transcriptFile exists not ]) ifTrue: [
+        anEpisode episodeFetch: episodeId ]
 ]

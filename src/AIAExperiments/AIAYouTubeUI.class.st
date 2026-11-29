@@ -29,23 +29,15 @@ AIAYouTubeUI class >> channels [
 
 { #category : 'accessing - structure variables' }
 AIAYouTubeUI class >> channelsFromFile [
-	| result currentChannelsGroup currentChannels file |
-	file := (self channelDictionary , 'channels.txt') asFileReference.
-	result := OrderedCollection new.
-	currentChannelsGroup := '**empty**'.
-	currentChannels := OrderedCollection new.
+    | file configuration |
 
-	file contents lines do: [ :line |
-		(line beginsWith: '# ') ifTrue: [
-				currentChannels ifNotEmpty: [
-					result add: currentChannelsGroup -> currentChannels ].
-				currentChannelsGroup := line allButFirst: 2.
-				currentChannels := OrderedCollection new ].	
-		((line beginsWith: '- ') or: [ line beginsWith: '% ' ])  ifTrue: [
-				currentChannels add: (line allButFirst: 2) asSymbol ] ].
+    file := (self channelDictionary , 'channels.txt')
+        asFileReference.
 
-		result add: currentChannelsGroup -> currentChannels.
-	^ result
+    configuration := AIAYouTubeConfiguration
+        fromString: file contents.
+
+    ^ configuration channelGroups
 ]
 
 { #category : 'accessing - structure variables' }
@@ -60,11 +52,14 @@ AIAYouTubeUI class >> channelsManualOnly [
 
 { #category : 'accessing - structure variables' }
 AIAYouTubeUI class >> channelsToAutoUpdate [
-	| manual all |
-	manual := self channelsManualOnly.
-	all := OrderedCollection new.
-	self channels do: [ :group | all addAll: group value ].
-	^ (all reject: [ :handle | manual includes: handle ])
+    | all |
+
+    all := OrderedCollection new.
+
+    self channels do: [ :group |
+        all addAll: group value ].
+
+    ^ all
 ]
 
 { #category : 'accessing' }
@@ -199,29 +194,40 @@ AIAYouTubeUI >> channelUpdateAllJob [
 
 { #category : 'layout' }
 AIAYouTubeUI >> defaultLayout [
-	| topPanel leftPanel |
-	topPanel := SpPanedLayout newVertical
-		add: (SpPanedLayout newHorizontal
-			add: (SpBoxLayout newVertical 
-				add: channelTypeList;
-				add: (SpBoxLayout newHorizontal 
-					add: self channelUpdateAllButton expand: false;
-					add: self reloadAllYouTubeButton expand: false;
-					add: self episodeUpdateLimitButton expand: false )
-					);
-			add: channelList;
-			yourself);
-		add: descriptionText;
-		positionOfSlider: 200;
-		yourself.
-	leftPanel := SpPanedLayout newVertical
-		add: topPanel;
-		add: episodeList;
-		yourself.
-	^ SpPanedLayout newHorizontal
-		add: leftPanel;
-		add: episodeDetail;
-		yourself.
+    | topPanel leftPanel rightPanel |
+
+    topPanel := SpPanedLayout newVertical
+        add: (SpPanedLayout newHorizontal
+            add: (SpBoxLayout newVertical
+                add: channelTypeList;
+                add: (SpBoxLayout newHorizontal
+                    add: self channelUpdateAllButton expand: false;
+                    add: self reloadAllYouTubeButton expand: false;
+                    add: self episodeUpdateLimitButton expand: false));
+            add: channelList;
+            yourself);
+        add: descriptionText;
+        positionOfSlider: 200;
+        yourself.
+
+    leftPanel := SpPanedLayout newVertical
+        add: topPanel;
+        add: episodeList;
+        yourself.
+
+    rightPanel := SpBoxLayout newVertical
+        add: episodeDetail;
+        add: (SpBoxLayout newHorizontal
+            add: self episodeLoadButton expand: false;
+            add: self episodeReloadButton expand: false;
+            yourself)
+            expand: false;
+        yourself.
+
+    ^ SpPanedLayout newHorizontal
+        add: leftPanel;
+        add: rightPanel;
+        yourself
 ]
 
 { #category : 'misc' }
@@ -322,6 +328,67 @@ AIAYouTubeUI >> episodeGenerateSummary: episodeText [
 		episodeList refresh ]
 ]
 
+{ #category : 'as yet unclassified' }
+AIAYouTubeUI >> episodeLoadButton [
+    ^ self newButton
+        label: 'Load';
+        help: 'Download missing transcripts for selected episodes';
+        action: [ self episodeLoadSelected ]
+]
+
+{ #category : 'as yet unclassified' }
+AIAYouTubeUI >> episodeLoadSelected [
+    "Download missing transcripts for selected episodes."
+
+    | ids channel |
+
+    ids := episodeList selectedItems copy.
+    ids ifEmpty: [ ^ self ].
+
+    channel := channelList selectedItem.
+    channel ifNil: [ ^ self ].
+
+    [
+        [ :job |
+            | episode |
+
+            episode := AIAYouTubeEpisode new
+                channel: channel;
+                yourself.
+
+            ids withIndexDo: [ :id :index |
+                | file |
+
+                job
+                    title: 'Loading episode ', index asString,
+                        ' of ', ids size asString;
+                    progress: (index - 1) / ids size.
+
+                file := File named:
+                    (episode episodePath: id), id, '.txt'.
+
+                file exists ifFalse: [
+                    [ episode episodeFetch: id ]
+                        on: Error
+                        do: [ :error |
+                            Transcript
+                                show: 'Load failed: ', id, ' - ',
+                                    error messageText;
+                                cr ]
+                ]
+            ].
+
+            job progress: 1
+        ] asJob run.
+
+        UIManager default defer: [
+            episodeList refresh.
+            self showEpisodes: ids
+        ]
+    ] forkAt: Processor userBackgroundPriority
+      named: 'Load YouTube episodes'
+]
+
 { #category : 'episode' }
 AIAYouTubeUI >> episodeMetaDetailFor: anEpisodeId forChannel: aChannelHandle [
 	| path file lines title date episodeId desc details |
@@ -348,6 +415,14 @@ AIAYouTubeUI >> episodeRawMetaDetailFor: anEpisodeId forChannel: aChannelHandle 
 	file := File named: path.
 	file exists ifFalse: [ ^ 'Not loaded yet' ].
 	^ file readStream contents utf8Decoded lines
+]
+
+{ #category : 'as yet unclassified' }
+AIAYouTubeUI >> episodeReloadButton [
+    ^ self newButton
+        label: 'Reload';
+        help: 'Download selected episode transcripts again';
+        action: [ self episodeReloadSelected ]
 ]
 
 { #category : 'episode' }
@@ -454,16 +529,40 @@ AIAYouTubeUI >> episodeUpdateLimitButton [
 
 { #category : 'episode' }
 AIAYouTubeUI >> episodesFor: aChannelHandle [
-	| dir entries |
-	aChannelHandle ifNil: [ ^ #() ].
-	dir := FileReference / (self class directoryForChannel: aChannelHandle).
-	dir exists ifFalse: [ ^ #() ].
-	entries := (dir entries
-		select: [ :entry | entry basename endsWith: '_meta.txt' ])
-		collect: [ :entry | entry basename copyFrom: 1 to: entry basename size - '_meta.txt' size ].
-	^ entries sort: [ :a :b |
-		(self episodeDateFor: a forChannel: aChannelHandle) >
-		(self episodeDateFor: b forChannel: aChannelHandle) ]
+    | dir entries dates configuration sortedEpisodes |
+
+    aChannelHandle ifNil: [ ^ #() ].
+
+    dir := FileReference /
+        (self class directoryForChannel: aChannelHandle).
+
+    dir exists ifFalse: [ ^ #() ].
+
+    entries := (dir entries
+        select: [ :entry |
+            entry basename endsWith: '_meta.txt' ])
+        collect: [ :entry |
+            entry basename copyFrom: 1
+                to: entry basename size - '_meta.txt' size ].
+
+    dates := Dictionary new.
+
+    entries do: [ :episodeId |
+        dates
+            at: episodeId
+            put: (self episodeDateFor: episodeId
+                forChannel: aChannelHandle) ].
+
+    sortedEpisodes := entries sort: [ :a :b |
+        (dates at: a) > (dates at: b) ].
+
+    configuration := AIAYouTubeConfiguration fromString:
+        ((self class channelDictionary, 'channels.txt')
+            asFileReference contents).
+
+    ^ configuration
+        visibleEpisodes: sortedEpisodes
+        forChannel: aChannelHandle asString
 ]
 
 { #category : 'misc' }
