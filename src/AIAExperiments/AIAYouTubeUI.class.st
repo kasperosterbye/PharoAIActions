@@ -120,25 +120,16 @@ AIAYouTubeUI class >> open [
 
 { #category : 'channel' }
 AIAYouTubeUI >> channelChangeAction [
-	channelList whenSelectionChangedDo: [ :selection |
-		| selected |
-		selected := selection selectedItem.
-		selected ifNotNil: [
-			self showChannel: selected ] ].
+    channelList contextMenu: [ self channelContextMenu ].
 
-	channelList whenActivatedDo: [ :selection |
-		| selected |
-		selected := selection selectedItem.
-		selected ifNotNil: [
-			[
-				self window title: 'Updating: ' , selected.
-				(self channelClassFor: selected) new
-					channelUpdate: selected.
-				self window title: 'YouTube Browser'.
-				self showChannel: selected
-			]
-				forkAt: Processor userBackgroundPriority
-				named: 'Channel update: ' , selected ] ]
+    channelList whenSelectionChangedDo: [ :selection |
+        | selected |
+        selected := selection selectedItem.
+        selected ifNotNil: [
+            self showChannel: selected ] ].
+
+    channelList whenActivatedDo: [ :selection |
+        self channelUpdateSelected ]
 ]
 
 { #category : 'channel' }
@@ -149,18 +140,64 @@ AIAYouTubeUI >> channelClassFor: aChannel [
 ]
 
 { #category : 'channel' }
+AIAYouTubeUI >> channelContextMenu [
+    ^ self newMenu
+        addItem: [ :item |
+            item
+                name: 'Update channel (double-click)';
+                description: 'Fetch the latest episodes for the selected channel';
+                icon: (self iconNamed: #smallUpdate);
+                action: [ self channelUpdateSelected ] ];
+        addItem: [ :item |
+            item
+                name: 'Reload channel list';
+                description: 'Reload the channel configuration from channels.txt';
+                icon: (self iconNamed: #smallLoadProject);
+                action: [ self reloadAllYouTube ] ];
+        yourself
+]
+
+{ #category : 'channel' }
 AIAYouTubeUI >> channelTypeChangeAction [
-	channelTypeList whenSelectionChangedDo: [ :selection |
-		| selected |
-		selected := selection selectedItem.
-		selected ifNotNil: [ self showChannelsForType: selected ] ].
+    channelTypeList contextMenu: [ self channelTypeContextMenu ].
+
+    channelTypeList whenSelectionChangedDo: [ :selection |
+        | selected |
+        selected := selection selectedItem.
+        selected ifNotNil: [
+            self showChannelsForType: selected ] ]
+]
+
+{ #category : 'channel' }
+AIAYouTubeUI >> channelTypeContextMenu [
+    ^ self newMenu
+        addItem: [ :item |
+            item
+                name: 'Update all channels';
+                description: 'Download the latest information and episodes for all configured channels';
+                icon: (self iconNamed: #smallUpdate);
+                action: [ self channelUpdateAll ] ];
+        addItem: [ :item |
+            item
+                name: 'Reload configuration';
+                description: 'Reload channel groups and channel names from channels.txt';
+                icon: (self iconNamed: #smallLoadProject);
+                action: [ self reloadAllYouTube ] ];
+        yourself
 ]
 
 { #category : 'channel' }
 AIAYouTubeUI >> channelUpdateAll [
-	[ self channelUpdateAllJob ]
-		forkAt: Processor userBackgroundPriority
-		named: 'Update all channels'
+    "Ask for confirmation before updating all channels."
+
+    (self confirm:
+        'Updating all channels may take several minutes.
+Do you want to continue?')
+        ifFalse: [ ^ self ].
+
+    [ self channelUpdateAllJob ]
+        forkAt: Processor userBackgroundPriority
+        named: 'Update all channels'
 ]
 
 { #category : 'channel' }
@@ -190,6 +227,25 @@ AIAYouTubeUI >> channelUpdateAllJob [
 		job progress: 1 ] asJob run.
 	self window title: 'YouTube Browser'.
 	self showChannel: channelList selectedItem
+]
+
+{ #category : 'channel' }
+AIAYouTubeUI >> channelUpdateSelected [
+    | selected |
+
+    selected := channelList selectedItem.
+    selected ifNil: [ ^ self ].
+
+    [
+        self window title: 'Updating: ', selected.
+
+        (self channelClassFor: selected) new
+            channelUpdate: selected.
+
+        self window title: 'YouTube Browser'.
+        self showChannel: selected
+    ] forkAt: Processor userBackgroundPriority
+      named: 'Channel update: ', selected
 ]
 
 { #category : 'layout' }
@@ -243,42 +299,103 @@ AIAYouTubeUI >> descriptionFor: aChannelHandle [
 
 { #category : 'episode' }
 AIAYouTubeUI >> episodeChangeAction [
-	"Configure episode selection, keyboard shortcuts, and activation."
+    "Configure episode selection, keyboard shortcuts, context menu, and activation."
 
-	episodeList bindKeyCombination: $r command asKeyCombination
-		toAction: [ self episodeToggleRead ].
+    episodeList contextMenu: [ self episodeContextMenu ].
 
-	episodeList bindKeyCombination: $s command asKeyCombination
-		toAction: [
-			self episodeGenerateSummary:
-				episodeDetail text asString ].
+    episodeList bindKeyCombination: $r command asKeyCombination
+        toAction: [ self episodeToggleRead ].
 
-	episodeList bindKeyCombination: $l command asKeyCombination
-    	toAction: [ self episodeReloadSelected ].
+    episodeList bindKeyCombination: $s command asKeyCombination
+        toAction: [
+            self episodeGenerateSummary:
+                episodeDetail text asString ].
 
-	episodeList whenSelectionChangedDo: [ :selection |
-		| selected |
-		selected := selection selectedItems.
-		selected ifNotNil: [ self showEpisodes: selected ] ].
+    episodeList bindKeyCombination: $l command asKeyCombination
+        toAction: [ self episodeReloadSelected ].
 
-	episodeList display: [ :episodeId |
-		self episodeTitleFor: episodeId
-			forChannel: channelList selectedItem ].
+    episodeList whenSelectionChangedDo: [ :selection |
+        | selected |
+        selected := selection selectedItems.
+        selected ifNotNil: [
+            self showEpisodes: selected ] ].
 
-	episodeList whenActivatedDo: [ :selection |
-		| selected url channel raw channelName |
-		selected := selection selectedItem.
-		channel := channelList selectedItem.
-		(channel beginsWith: 'dr_')
-			ifTrue: [
-				raw := self episodeRawMetaDetailFor: selected forChannel: channel.
-				channelName := channel allButFirst: 3.
-				url := 'https://www.dr.dk/lyd/p1/', channelName, '/', channelName, '-',
-					(raw fifth first: 4), '/',
-					(raw first asLowercase copyReplaceAll: ' ' with: '-'), '-', selected ]
-			ifFalse: [ url := 'https://www.youtube.com/watch?v=', selected ].
+    episodeList display: [ :episodeId |
+        self episodeTitleFor: episodeId
+            forChannel: channelList selectedItem ].
 
-		LibC runCommand: 'open -a Safari "', url, '"' ]
+    episodeList whenActivatedDo: [ :selection |
+        self episodeOpenSelected ]
+]
+
+{ #category : 'episode' }
+AIAYouTubeUI >> episodeContextMenu [
+    "Build the episode menu, disabling actions that cannot be used."
+	 "Smalltalk ui icons"
+
+    | hasSelection hasUnread channel episode |
+
+    hasSelection := episodeList selectedItems isNotEmpty.
+    hasUnread := false.
+
+    channel := channelList selectedItem.
+
+    (hasSelection and: [ channel isNotNil ]) ifTrue: [
+        episode := AIAYouTubeEpisode new
+            channel: channel;
+            yourself.
+
+        hasUnread := episodeList selectedItems anySatisfy: [ :id |
+            (episode episodeIsRead: id) not ] ].
+
+    ^ self newMenu
+        addGroup: [ :group |
+            group
+                addItem: [ :item |
+                    item
+                        name: 'Mark as read/unread';
+                        description: 'Toggle the read status of all selected episodes';
+                        shortcut: $r command asKeyCombination;
+                        icon: (self iconNamed: #glamorousRefresh);
+                        enabled: hasSelection;
+                        action: [ self episodeToggleRead ] ];
+                addItem: [ :item |
+                    item
+                        name: 'Generate AI summary';
+                        description: 'Generate an AI summary of the selected episode text and mark the episodes as read';
+                        shortcut: $s command asKeyCombination;
+                        icon: (self iconNamed: #book);
+                        enabled: hasSelection;
+                        action: [
+                            self episodeGenerateSummary:
+                                episodeDetail text asString ] ] ];
+        addGroup: [ :group |
+            group
+                addItem: [ :item |
+                    item
+                        name: 'Load missing transcripts';
+                        description: 'Download missing transcripts for selected unread episodes';
+                        icon: (self iconNamed: #bottom);
+                        enabled: hasUnread;
+                        action: [ self episodeLoadSelected ] ];
+                addItem: [ :item |
+                    item
+                        name: 'Reload episodes';
+                        description: 'Download selected unread episodes again, replacing their existing transcripts';
+                        shortcut: $l command asKeyCombination;
+                        icon: (self iconNamed: #refresh);
+                        enabled: hasUnread;
+                        action: [ self episodeReloadSelected ] ] ];
+        addGroup: [ :group |
+            group
+                addItem: [ :item |
+                    item
+                        name: 'Open on YouTube/DR (double-click)';
+                        description: 'Open one selected episode in Safari on YouTube or DR';
+                        icon: (self iconNamed: #openFromUrl);
+                        enabled: hasSelection;
+                        action: [ self episodeOpenSelected ] ] ];
+        yourself
 ]
 
 { #category : 'episode' }
@@ -328,7 +445,7 @@ AIAYouTubeUI >> episodeGenerateSummary: episodeText [
 		episodeList refresh ]
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'episode' }
 AIAYouTubeUI >> episodeLoadButton [
     ^ self newButton
         label: 'Load';
@@ -336,26 +453,26 @@ AIAYouTubeUI >> episodeLoadButton [
         action: [ self episodeLoadSelected ]
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'episode' }
 AIAYouTubeUI >> episodeLoadSelected [
-    "Download missing transcripts for selected episodes."
+    "Download missing transcripts for selected unread episodes."
 
-    | ids channel |
-
-    ids := episodeList selectedItems copy.
-    ids ifEmpty: [ ^ self ].
+    | ids channel episode |
 
     channel := channelList selectedItem.
     channel ifNil: [ ^ self ].
 
+    episode := AIAYouTubeEpisode new
+        channel: channel;
+        yourself.
+
+    ids := episodeList selectedItems
+        reject: [ :id | episode episodeIsRead: id ].
+
+    ids ifEmpty: [ ^ self ].
+
     [
         [ :job |
-            | episode |
-
-            episode := AIAYouTubeEpisode new
-                channel: channel;
-                yourself.
-
             ids withIndexDo: [ :id :index |
                 | file |
 
@@ -370,11 +487,7 @@ AIAYouTubeUI >> episodeLoadSelected [
                 file exists ifFalse: [
                     [ episode episodeFetch: id ]
                         on: Error
-                        do: [ :error |
-                            Transcript
-                                show: 'Load failed: ', id, ' - ',
-                                    error messageText;
-                                cr ]
+                        do: [ :error | ]
                 ]
             ].
 
@@ -408,6 +521,29 @@ AIAYouTubeUI >> episodeMetaDetailFor: anEpisodeId forChannel: aChannelHandle [
 ]
 
 { #category : 'episode' }
+AIAYouTubeUI >> episodeOpenSelected [
+    | selected url channel raw channelName |
+
+    selected := episodeList selectedItem.
+    selected ifNil: [ ^ self ].
+
+    channel := channelList selectedItem.
+    channel ifNil: [ ^ self ].
+
+    (channel beginsWith: 'dr_')
+        ifTrue: [
+            raw := self episodeRawMetaDetailFor: selected forChannel: channel.
+            channelName := channel allButFirst: 3.
+            url := 'https://www.dr.dk/lyd/p1/', channelName, '/', channelName, '-',
+                (raw fifth first: 4), '/',
+                (raw first asLowercase copyReplaceAll: ' ' with: '-'), '-', selected ]
+        ifFalse: [
+            url := 'https://www.youtube.com/watch?v=', selected ].
+
+    LibC runCommand: 'open -a Safari "', url, '"'
+]
+
+{ #category : 'episode' }
 AIAYouTubeUI >> episodeRawMetaDetailFor: anEpisodeId forChannel: aChannelHandle [
 	| path file |
 	path := (self class directoryForChannel: aChannelHandle)  ,
@@ -417,7 +553,7 @@ AIAYouTubeUI >> episodeRawMetaDetailFor: anEpisodeId forChannel: aChannelHandle 
 	^ file readStream contents utf8Decoded lines
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'episode' }
 AIAYouTubeUI >> episodeReloadButton [
     ^ self newButton
         label: 'Reload';
@@ -427,21 +563,24 @@ AIAYouTubeUI >> episodeReloadButton [
 
 { #category : 'episode' }
 AIAYouTubeUI >> episodeReloadSelected [
-    "Reload all selected episodes sequentially in a background job."
+    "Reload selected unread episodes sequentially in a background job."
 
-    | ids channel |
+    | ids channel episode |
 
-    ids := episodeList selectedItems copy.
-    ids ifEmpty: [ ^ self ].
     channel := channelList selectedItem.
+    channel ifNil: [ ^ self ].
+
+    episode := AIAYouTubeEpisode new
+        channel: channel;
+        yourself.
+
+    ids := episodeList selectedItems
+        reject: [ :id | episode episodeIsRead: id ].
+
+    ids ifEmpty: [ ^ self ].
 
     [
         [ :job |
-            | episode |
-            episode := AIAYouTubeEpisode new
-                channel: channel;
-                yourself.
-
             ids withIndexDo: [ :id :index |
                 job
                     title: 'Reloading episode ', index asString,
@@ -450,18 +589,16 @@ AIAYouTubeUI >> episodeReloadSelected [
 
                 [ episode episodeReload: id ]
                     on: Error
-                    do: [ :error |
-                        Transcript
-                            show: 'Reload failed: ', id, ' - ',
-                                error messageText;
-                            cr ] ].
+                    do: [ :error | ]
+            ].
 
             job progress: 1
         ] asJob run.
 
         UIManager default defer: [
             episodeList refresh.
-            self showEpisodes: ids ]
+            self showEpisodes: ids
+        ]
     ] forkAt: Processor userBackgroundPriority
       named: 'Reload YouTube episodes'
 ]
@@ -602,18 +739,21 @@ AIAYouTubeUI >> initializeWindow: aWindowPresenter [
 
 { #category : 'channel' }
 AIAYouTubeUI >> reloadAllYouTube [
-	| selectedType selectedChannel |
-	selectedType := channelTypeList selectedItem.
-	selectedChannel := channelList selectedItem.
+    | selectedType selectedChannel |
 
-	channelTypeList items:
-		self class channels asOrderedDictionary keys.
+    selectedType := channelTypeList selectedItem.
+    selectedChannel := channelList selectedItem.
 
-	selectedType ifNotNil: [
-		self showChannelsForType: selectedType ].
+    channelTypeList items:
+        self class channels asOrderedDictionary keys.
 
-	selectedChannel ifNotNil: [
-		self showChannel: selectedChannel ]
+    selectedType ifNotNil: [
+        channelTypeList selectItem: selectedType.
+        self showChannelsForType: selectedType ].
+
+    selectedChannel ifNotNil: [
+        channelList selectItem: selectedChannel.
+        self showChannel: selectedChannel ]
 ]
 
 { #category : 'channel' }
