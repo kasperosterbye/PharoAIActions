@@ -258,7 +258,7 @@ AIAYouTubeEpisode >> episodeReload_old: episodeId [
         self episodeMarkAsRead: episodeId ].
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'episode' }
 AIAYouTubeEpisode >> episodeRemoveHtmlEntities: aString [
     | result |
 
