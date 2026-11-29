@@ -258,6 +258,19 @@ AIAYouTubeEpisode >> episodeReload_old: episodeId [
         self episodeMarkAsRead: episodeId ].
 ]
 
+{ #category : 'as yet unclassified' }
+AIAYouTubeEpisode >> episodeRemoveHtmlEntities: aString [
+    | result |
+
+    result := aString copyReplaceAll: '&amp;gt;' with: ''.
+    result := result copyReplaceAll: '&amp;lt;' with: ''.
+    result := result copyReplaceAll: '&gt;' with: ''.
+    result := result copyReplaceAll: '&lt;' with: ''.
+    result := result copyReplaceAll: '&amp;' with: ''.
+
+    ^ result trimBoth
+]
+
 { #category : 'episode' }
 AIAYouTubeEpisode >> episodeSplitSentences: aString [
 	"Break after '. ' unless the word before the full stop is a known abbreviation."
@@ -275,8 +288,8 @@ AIAYouTubeEpisode >> episodeSplitSentences: aString [
 
 { #category : 'episode' }
 AIAYouTubeEpisode >> episodeTextFromVtt: vttText [
-    "Convert VTT subtitles into plain text, removing timestamps,
-    formatting tags, and consecutive duplicate lines."
+    "Convert VTT subtitles into readable sentences.
+    Remove timestamps, formatting tags, duplicates and HTML entities."
 
     | result previous text |
 
@@ -292,23 +305,15 @@ AIAYouTubeEpisode >> episodeTextFromVtt: vttText [
             or: [ (text beginsWith: 'Language:')
             or: [ text includesSubstring: '-->' ] ] ] ])
             ifFalse: [
-                text := text
-                    copyWithRegex: '<[^>]*>'
-                    matchesReplacedWith: ''.
-
-                text := text
-                    copyReplaceAll: '&gt;' with: '>';
-                    copyReplaceAll: '&lt;' with: '<';
-                    copyReplaceAll: '&amp;' with: '&'.
-
-                text := text trimBoth.
+                text := text copyWithRegex: '<[^>]*>' matchesReplacedWith: ''.
+                text := self episodeRemoveHtmlEntities: text.
 
                 (text isNotEmpty and: [ text ~= previous ])
                     ifTrue: [
                         result add: text.
                         previous := text ] ] ].
 
-    ^ String lf join: result
+    ^ self episodeSplitSentences: (' ' join: result)
 ]
 
 { #category : 'episode' }
