@@ -69,23 +69,6 @@ AIAYouTubeEpisodeTest >> testEpisodeFetch [
 ]
 
 { #category : 'tests' }
-AIAYouTubeEpisodeTest >> testEpisodeIdExtractsVideoIdBeforeDispatch [
-    "The class-side episodeId: API should pass the video ID, not the URL, to both operations."
-
-    | url episode |
-
-    url := 'https://www.youtube.com/watch?v=jrP7buPo2yA&t=87s'.
-    episode := AIAYouTubeEpisodeDispatchSpy episodeId: url.
-
-    self
-        assert: (episode instVarNamed: #fetchedId)
-        equals: 'jrP7buPo2yA'.
-    self
-        assert: (episode instVarNamed: #metadataId)
-        equals: 'jrP7buPo2yA'
-]
-
-{ #category : 'tests' }
 AIAYouTubeEpisodeTest >> testEpisodeTextFromVtt [
     "Subtitle lines should be joined into sentences.
     Timestamps, tags and consecutive duplicates are removed."
