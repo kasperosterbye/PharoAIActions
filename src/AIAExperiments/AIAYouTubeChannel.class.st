@@ -70,6 +70,20 @@ AIAYouTubeChannel class >> transcriptLanguages [
 	^ { 'en'. 'fr'. 'es'. 'pt' }
 ]
 
+{ #category : 'as yet unclassified' }
+AIAYouTubeChannel >> channelApplyRetentionIn: directory forChannel: channelHandle configuration: configuration [
+    "Move episodes exceeding the retention limit to Trash."
+
+    | files |
+
+    files := self
+        channelExcessFilesIn: directory
+        forChannel: channelHandle
+        configuration: configuration.
+
+    self channelMoveFilesToTrash: files
+]
+
 { #category : 'channel' }
 AIAYouTubeChannel >> channelBuildInFileSystem: channelHandle [
 	"Ensures the directory and description file for a specified YouTube channel exist, creating them if necessary."
@@ -109,6 +123,46 @@ AIAYouTubeChannel >> channelEnsureDirectory: channelHandle [
 		LibC runCommand: 'mkdir -p "' , dir , '"' ]
 ]
 
+{ #category : 'as yet unclassified' }
+AIAYouTubeChannel >> channelEpisodeDate: episodeId inDirectory: directory [
+    "Read the publication date from the episode metadata."
+
+    | file lines |
+
+    file := directory / (episodeId, '_meta.txt').
+
+    file exists ifFalse: [ ^ '00000000' ].
+
+    lines := file contents lines.
+
+    lines size < 5 ifTrue: [ ^ '00000000' ].
+
+    ^ lines at: 5
+]
+
+{ #category : 'as yet unclassified' }
+AIAYouTubeChannel >> channelEpisodeFiles: episodeId inDirectory: directory [
+    "Return existing metadata, transcript and subtitle files."
+
+    | files subtitles |
+
+    directory exists ifFalse: [ ^ #() ].
+
+    files := {
+        directory / (episodeId, '_meta.txt').
+        directory / (episodeId, '.txt')
+    }.
+
+    subtitles := (directory entries
+        select: [ :entry |
+            (entry basename beginsWith: episodeId, '.')
+                and: [ entry basename endsWith: '.vtt' ] ])
+        collect: [ :entry |
+            directory / entry basename ].
+
+    ^ (files, subtitles) select: [ :file | file exists ]
+]
+
 { #category : 'yt-dlp' }
 AIAYouTubeChannel >> channelEpisodeIds: channelHandle [
 	"Returns a collection of episode IDs for a specified YouTube channel, limited to a specified count."
@@ -132,11 +186,113 @@ AIAYouTubeChannel >> channelEpisodesOnDisk: channelHandle [
 		collect: [ :entry | entry basename copyFrom: 1 to: entry basename size - '_meta.txt' size ]
 ]
 
+{ #category : 'as yet unclassified' }
+AIAYouTubeChannel >> channelEpisodesSortedIn: directory [
+    "Return episode IDs sorted by publication date, newest first."
+
+    | episodeIds dates |
+
+    directory exists ifFalse: [ ^ #() ].
+
+    episodeIds := (directory entries
+        select: [ :entry |
+            entry basename endsWith: '_meta.txt' ])
+        collect: [ :entry |
+            entry basename allButLast: '_meta.txt' size ].
+
+    dates := Dictionary new.
+
+    episodeIds do: [ :id |
+        dates
+            at: id
+            put: (self
+                channelEpisodeDate: id
+                inDirectory: directory) ].
+
+    ^ self
+        channelSortEpisodeIds: episodeIds
+        usingDates: dates
+]
+
+{ #category : 'as yet unclassified' }
+AIAYouTubeChannel >> channelExcessEpisodeIds: episodeIds forChannel: channelHandle configuration: configuration [
+    "Return episodes exceeding this channel's retention limit.
+    Episode IDs must be sorted newest first."
+
+    ^ self
+        channelExcessEpisodeIds: episodeIds
+        keeping: (configuration latestFor: channelHandle asString)
+]
+
+{ #category : 'as yet unclassified' }
+AIAYouTubeChannel >> channelExcessEpisodeIds: episodeIds keeping: limit [
+    "Return episodes exceeding the retention limit.
+    Episode IDs must be sorted newest first.
+    Nil means unlimited retention."
+
+    limit ifNil: [ ^ #() ].
+
+    ^ episodeIds allButFirst: (limit min: episodeIds size)
+]
+
+{ #category : 'as yet unclassified' }
+AIAYouTubeChannel >> channelExcessFilesIn: directory forChannel: channelHandle configuration: configuration [
+    "Return existing files exceeding the configured retention limit."
+
+    | sortedIds excessIds |
+
+    sortedIds := self channelEpisodesSortedIn: directory.
+
+    excessIds := self
+        channelExcessEpisodeIds: sortedIds
+        forChannel: channelHandle
+        configuration: configuration.
+
+    ^ excessIds flatCollect: [ :episodeId |
+        self
+            channelEpisodeFiles: episodeId
+            inDirectory: directory ]
+]
+
+{ #category : 'as yet unclassified' }
+AIAYouTubeChannel >> channelMoveFilesToTrash: files [
+    "Move existing files to the YouTube Trash directory."
+
+    | trash target |
+
+    files isEmpty ifTrue: [ ^ self ].
+
+    trash := (AIAYouTubeUI channelDictionary, 'Trash')
+        asFileReference.
+
+    trash ensureCreateDirectory.
+
+    files do: [ :file |
+        file exists ifTrue: [
+            target := trash / file basename.
+
+            target exists ifTrue: [
+                self error: 'File already exists in Trash: ',
+                    target fullName ].
+
+            file moveTo: target
+        ]
+    ]
+]
+
+{ #category : 'as yet unclassified' }
+AIAYouTubeChannel >> channelSortEpisodeIds: episodeIds usingDates: dates [
+    "Sort episode IDs by publication date, newest first."
+
+    ^ episodeIds sorted: [ :a :b |
+        (dates at: a) > (dates at: b) ]
+]
+
 { #category : 'channel' }
 AIAYouTubeChannel >> channelUpdate: channelHandle [
-    "Update episode metadata and optionally transcripts."
+    "Update episodes, then apply the configured retention policy."
 
-    | configuration automatic result youtubeIds episode file |
+    | configuration automatic result youtubeIds episode file directory |
 
     file := (AIAYouTubeUI channelDictionary, 'channels.txt')
         asFileReference.
@@ -174,7 +330,15 @@ AIAYouTubeChannel >> channelUpdate: channelHandle [
         ].
 
         job progress: 1
-    ] asJob run
+    ] asJob run.
+
+    directory := (self channelDirectory: channelHandle)
+        asFileReference.
+
+    self
+        channelApplyRetentionIn: directory
+        forChannel: channelHandle
+        configuration: configuration
 ]
 
 { #category : 'as yet unclassified' }
