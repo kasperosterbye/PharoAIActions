@@ -5,9 +5,9 @@ Class {
 		'channel',
 		'language'
 	],
-	#category : 'AIAExperiments-YouTube',
+	#category : 'AIAExperiments-YouTube-OLD',
 	#package : 'AIAExperiments',
-	#tag : 'YouTube'
+	#tag : 'YouTube-OLD'
 }
 
 { #category : 'accessing' }

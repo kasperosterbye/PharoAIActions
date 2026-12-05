@@ -134,6 +134,7 @@ AIAYouTubeUI >> channelChangeAction [
 
 { #category : 'channel' }
 AIAYouTubeUI >> channelClassFor: aChannel [
+	"dr is currently not used"
 	^ (aChannel asString beginsWith: 'dr_')
 		ifTrue: [ AIAdrChannel ]
 		ifFalse: [ AIAYouTubeChannel ]

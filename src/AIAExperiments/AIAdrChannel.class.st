@@ -47,9 +47,9 @@ By providing these detailed examples, users can understand how to effectively ut
 Class {
 	#name : 'AIAdrChannel',
 	#superclass : 'Object',
-	#category : 'AIAExperiments-YouTube',
+	#category : 'AIAExperiments-YouTube-OLD',
 	#package : 'AIAExperiments',
-	#tag : 'YouTube'
+	#tag : 'YouTube-OLD'
 }
 
 { #category : 'channel' }
