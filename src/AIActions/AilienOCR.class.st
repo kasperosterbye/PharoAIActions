@@ -54,9 +54,15 @@ AilienOCR class >> pdf: aFileName in: folderFile [
     ^ text
 ]
 
+{ #category : 'actions' }
+AilienOCR class >> reload [
+	^ true.
+	"^false"
+]
+
 { #category : 'as yet unclassified' }
 AilienOCR class >> webpdf: webAddress [
-	"Return the saved OCR text or extract it from a local or downloaded PDF."
+	"Return cached OCR text unless reload is enabled."
 	| url segments fileName folder pdfReference textReference |
 	url := webAddress asZnUrl.
 	segments := url pathSegments.
@@ -67,7 +73,8 @@ AilienOCR class >> webpdf: webAddress [
 
 	folder := '/Users/kasper/downloads' asFileReference.
 	textReference := folder / (fileName copyReplaceAll: '.pdf' with: '.txt').
-	textReference isFile ifTrue: [ ^ textReference contents ].
+	(textReference isFile and: [ self reload not ])
+		ifTrue: [ ^ textReference contents ].
 
 	pdfReference := folder / fileName.
 	pdfReference isFile ifFalse: [
@@ -94,9 +101,21 @@ AilienOCR >> getSignedUrl: fileId [
 
 { #category : 'OCR' }
 AilienOCR >> ocrFile: fileId [
-	"Extracts text from a PDF file using the AilienOCR API, processing the file identified by fileId."
-    | signedUrl response parsed |
+    "Extract text from a PDF, including textual descriptions of illustrations."
+
+    | signedUrl response parsed schema |
+
+    schema := Dictionary newFrom: {
+        'type' -> 'object'.
+        'properties' -> (Dictionary newFrom: {
+            'description' -> (Dictionary newFrom: {
+                'type' -> 'string'.
+                'description' -> 'Describe the illustration for a reader who cannot see it. Explain its structure, labels, relationships, and significant information. Do not invent missing details.' }) }).
+        'required' -> #('description').
+        'additionalProperties' -> false }.
+
     signedUrl := self getSignedUrl: fileId.
+
     response := ZnClient new
         url: 'https://api.mistral.ai/v1/ocr';
         headerAt: 'Authorization' put: MistralApi esug;
@@ -104,12 +123,39 @@ AilienOCR >> ocrFile: fileId [
             'model' -> 'mistral-ocr-latest'.
             'document' -> (Dictionary newFrom: {
                 'type' -> 'document_url'.
-                'document_url' -> signedUrl }) })));
+                'document_url' -> signedUrl }).
+            'include_image_base64' -> false.
+            'bbox_annotation_format' -> (Dictionary newFrom: {
+                'type' -> 'json_schema'.
+                'json_schema' -> (Dictionary newFrom: {
+                    'name' -> 'illustration'.
+                    'strict' -> true.
+                    'schema' -> schema }) }) })));
         post;
         contents.
+
     parsed := STONJSON fromString: response.
-    ^ ((parsed at: 'pages') collect: [ :page | page at: 'markdown' ])
-        joinUsing: String cr
+
+    ^ ((parsed at: 'pages') collect: [ :page |
+        | markdown |
+        markdown := page at: 'markdown'.
+
+        (page at: 'images' ifAbsent: [ #() ]) do: [ :image |
+            | annotation description imageId placeholder |
+            annotation := image at: 'image_annotation' ifAbsent: [ nil ].
+
+            annotation ifNotNil: [
+                description := (STONJSON fromString: annotation)
+                    at: 'description'.
+                imageId := image at: 'id'.
+                placeholder := '![', imageId, '](', imageId, ')'.
+
+                markdown := markdown
+                    copyReplaceAll: placeholder
+                    with: (String cr, '**AI-generated illustration description:** ',
+                        description, String cr) ] ].
+
+        markdown ]) joinUsing: String cr
 ]
 
 { #category : 'OCR' }
