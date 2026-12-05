@@ -362,11 +362,12 @@ AIAHistoryFileStore >> moveToTrash [
 	self trashDirectory ensureCreateDirectory.
 	destination := self trashDirectory / self fileName.
 
-	destination exists ifTrue: [
-		self error: 'History already exists in Trash' ].
+	destination exists 
+		ifFalse: [
+				source moveTo: destination.
+				^ destination ]
+		ifTrue: ["self error: 'History already exists in Trash'" ].
 
-	source moveTo: destination.
-	^ destination
 ]
 
 { #category : 'instance creation' }
