@@ -65,12 +65,7 @@ AIAYouTubeChannel class >> episodeFetch: youtube [
 
 ]
 
-{ #category : 'accessing' }
-AIAYouTubeChannel class >> transcriptLanguages [ 
-	^ { 'en'. 'fr'. 'es'. 'pt' }
-]
-
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAYouTubeChannel >> channelApplyRetentionIn: directory forChannel: channelHandle configuration: configuration [
     "Move episodes exceeding the retention limit to Trash."
 
@@ -114,7 +109,7 @@ AIAYouTubeChannel >> channelEnsureDescription: channelHandle [
 		close
 ]
 
-{ #category : 'channel' }
+{ #category : 'private' }
 AIAYouTubeChannel >> channelEnsureDirectory: channelHandle [
 	"Ensures the directory for the specified channel handle exists, creating it if necessary."
 	| dir |
@@ -123,7 +118,7 @@ AIAYouTubeChannel >> channelEnsureDirectory: channelHandle [
 		LibC runCommand: 'mkdir -p "' , dir , '"' ]
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAYouTubeChannel >> channelEpisodeDate: episodeId inDirectory: directory [
     "Read the publication date from the episode metadata."
 
@@ -140,7 +135,7 @@ AIAYouTubeChannel >> channelEpisodeDate: episodeId inDirectory: directory [
     ^ lines at: 5
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAYouTubeChannel >> channelEpisodeFiles: episodeId inDirectory: directory [
     "Return existing metadata, transcript and subtitle files."
 
@@ -163,7 +158,7 @@ AIAYouTubeChannel >> channelEpisodeFiles: episodeId inDirectory: directory [
     ^ (files, subtitles) select: [ :file | file exists ]
 ]
 
-{ #category : 'yt-dlp' }
+{ #category : 'channel' }
 AIAYouTubeChannel >> channelEpisodeIds: channelHandle [
 	"Returns a collection of episode IDs for a specified YouTube channel, limited to a specified count."
 	| yt  result |
@@ -186,7 +181,7 @@ AIAYouTubeChannel >> channelEpisodesOnDisk: channelHandle [
 		collect: [ :entry | entry basename copyFrom: 1 to: entry basename size - '_meta.txt' size ]
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAYouTubeChannel >> channelEpisodesSortedIn: directory [
     "Return episode IDs sorted by publication date, newest first."
 
@@ -214,7 +209,7 @@ AIAYouTubeChannel >> channelEpisodesSortedIn: directory [
         usingDates: dates
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAYouTubeChannel >> channelExcessEpisodeIds: episodeIds forChannel: channelHandle configuration: configuration [
     "Return episodes exceeding this channel's retention limit.
     Episode IDs must be sorted newest first."
@@ -224,7 +219,7 @@ AIAYouTubeChannel >> channelExcessEpisodeIds: episodeIds forChannel: channelHand
         keeping: (configuration latestFor: channelHandle asString)
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAYouTubeChannel >> channelExcessEpisodeIds: episodeIds keeping: limit [
     "Return episodes exceeding the retention limit.
     Episode IDs must be sorted newest first.
@@ -235,7 +230,7 @@ AIAYouTubeChannel >> channelExcessEpisodeIds: episodeIds keeping: limit [
     ^ episodeIds allButFirst: (limit min: episodeIds size)
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAYouTubeChannel >> channelExcessFilesIn: directory forChannel: channelHandle configuration: configuration [
     "Return existing files exceeding the configured retention limit."
 
@@ -254,7 +249,7 @@ AIAYouTubeChannel >> channelExcessFilesIn: directory forChannel: channelHandle c
             inDirectory: directory ]
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAYouTubeChannel >> channelMoveFilesToTrash: files [
     "Move existing files to the YouTube Trash directory."
 
@@ -280,7 +275,7 @@ AIAYouTubeChannel >> channelMoveFilesToTrash: files [
     ]
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAYouTubeChannel >> channelSortEpisodeIds: episodeIds usingDates: dates [
     "Sort episode IDs by publication date, newest first."
 
@@ -293,7 +288,6 @@ AIAYouTubeChannel >> channelUpdate: channelHandle [
     "Update episodes, then apply the configured retention policy."
 
     | configuration automatic result youtubeIds episode file directory |
-
     file := (AIAYouTubeUI channelDictionary, 'channels.txt')
         asFileReference.
 
@@ -341,7 +335,7 @@ AIAYouTubeChannel >> channelUpdate: channelHandle [
         configuration: configuration
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAYouTubeChannel >> channelUpdateEpisode: episodeId using: anEpisode downloadTranscript: automatic [
     | metadataFile transcriptFile directory |
 

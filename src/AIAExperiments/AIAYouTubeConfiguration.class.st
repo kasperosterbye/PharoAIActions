@@ -51,6 +51,19 @@ AIAYouTubeConfiguration >> episodesFor: aChannelName [
     ^ self setting: #episodes forChannel: aChannelName
 ]
 
+{ #category : 'as yet unclassified' }
+AIAYouTubeConfiguration >> groupForChannel: aChannelHandle [
+    "Return the group containing the specified channel."
+
+    ^ groups keys
+        detect: [ :groupName |
+            (groups at: groupName)
+                includes: aChannelHandle asString ]
+        ifNone: [
+            self error: 'Unknown channel: ',
+                aChannelHandle asString ]
+]
+
 { #category : 'accessing' }
 AIAYouTubeConfiguration >> groupSettings [
     ^ groupSettings
