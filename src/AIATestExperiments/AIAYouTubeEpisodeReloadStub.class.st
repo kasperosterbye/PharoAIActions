@@ -9,22 +9,22 @@ Class {
 	#tag : 'AIAYouTube-Tests'
 }
 
-{ #category : 'accessing' }
+{ #category : 'stubbing' }
 AIAYouTubeEpisodeReloadStub >> episodeMeta: episodeId [
     "Metadata is already provided by the test."
 ]
 
-{ #category : 'accessing' }
+{ #category : 'stubbing' }
 AIAYouTubeEpisodeReloadStub >> episodePath: episodeId [
     ^ testDirectory fullName, '/'
 ]
 
-{ #category : 'accessing' }
+{ #category : 'stubbing' }
 AIAYouTubeEpisodeReloadStub >> episodeTranscriptWithFallback: episodeId [
     ^ 'Replacement transcript supplied by the test'
 ]
 
-{ #category : 'accessing' }
+{ #category : 'stubbing' }
 AIAYouTubeEpisodeReloadStub >> testDirectory: aDirectory [
     testDirectory := aDirectory
 ]

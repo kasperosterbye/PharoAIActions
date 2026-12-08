@@ -23,38 +23,48 @@ GeminiApi class >> geminiKey [
 
 { #category : 'accessing' }
 GeminiApi class >> transcribeYouTube: aUrl [
-"Transcribe a YouTube video using Google's Gemini API.
+    "Transcribe a YouTube video.
+    Return nil on HTTP 403 (permission denied)."
 
-Example:
-GeminiApi transcribeYouTube:
-    'https://www.youtube.com/watch?v=x1ESqB7M9To'
+    | body response modelName |
 
-This operation uses paid Gemini API credits.
+    modelName := self modelNames first.
 
-Manage billing and add prepaid credits at:
-https://aistudio.google.com/
+    body := Dictionary with: 'contents' -> {
+        Dictionary with: 'parts' -> {
+            Dictionary with: 'file_data' ->
+                (Dictionary with: 'file_uri' -> aUrl).
+            Dictionary with: 'text' ->
+                'Transcribe the spoken words of this video verbatim, in English. No timestamps, no commentary.'
+        }
+    }.
 
-If credits are exhausted, Google returns HTTP 402
-with status RESOURCE_EXHAUSTED.
+    response := ZnClient new
+        url: 'https://generativelanguage.googleapis.com/v1beta/models/', modelName, ':generateContent';
+        headerAt: 'x-goog-api-key' put: self geminiKey;
+        entity: (ZnEntity json: (STONJSON toString: body));
+        timeout: 600;
+        post.
 
-The API key is obtained through self geminiKey."
+    ^ self transcriptFromResponse: response
+]
 
-	| body response modelName |
-	modelName := self modelNames first.
-	body := Dictionary with: 'contents' -> {
-		Dictionary with: 'parts' -> {
-			Dictionary with: 'file_data' -> (Dictionary with: 'file_uri' -> aUrl).
-			Dictionary with: 'text' -> 'Transcribe the spoken words of this video verbatim, in English. No timestamps, no commentary.' } }.
-	response := ZnClient new
-		url: 'https://generativelanguage.googleapis.com/v1beta/models/' , modelName , ':generateContent';
-		headerAt: 'x-goog-api-key' put: self geminiKey;
-		entity: (ZnEntity json: (STONJSON toString: body));
-		timeout: 600;
-		post.
-	^ ((((STONJSON fromString: response)
-    at: 'candidates'
-    ifAbsent: [ self error: response asString ])
-    first at: 'content') at: 'parts') first at: 'text'
+{ #category : 'accessing' }
+GeminiApi class >> transcriptFromResponse: response [
+    | parsed error |
+
+    parsed := STONJSON fromString: response.
+    error := parsed at: 'error' ifAbsent: [ nil ].
+
+    error ifNotNil: [
+        (error at: 'code' ifAbsent: [ nil ]) = 403
+            ifTrue: [ ^ nil ] ].
+
+    ^ (((parsed
+        at: 'candidates'
+        ifAbsent: [ self error: response asString ])
+        first at: 'content') at: 'parts')
+        first at: 'text'
 ]
 
 { #category : 'AI models' }
