@@ -93,15 +93,14 @@ AIAYouTubeEpisode >> episodeDownloadVtt: episodeId [
         'No usable YouTube subtitles for episode: ', episodeId
 ]
 
-{ #category : 'episode' }
+{ #category : 'accessing' }
 AIAYouTubeEpisode >> episodeFetch: episodeId [
-    "Fetch a transcript, preferring YouTube subtitles.
-    Fall back to Gemini if necessary.
-    Preserve existing files if both fail."
+    "Fetch a transcript and remove temporary subtitles."
 
     | transcript path |
 
     transcript := self episodeTranscriptWithFallback: episodeId.
+    transcript ifNil: [ ^ nil ].
 
     path := (self episodePath: episodeId),
         episodeId, '.txt'.
@@ -109,6 +108,8 @@ AIAYouTubeEpisode >> episodeFetch: episodeId [
     (File named: path) writeStream
         nextPutAll: transcript utf8Encoded;
         close.
+
+    self episodeRemoveVtt: episodeId.
 
     ^ path
 ]
@@ -128,7 +129,8 @@ AIAYouTubeEpisode >> episodeFetch_old: episodeId [
 
 { #category : 'episode' }
 AIAYouTubeEpisode >> episodeGeminiTranscript: episodeId [
-    "Transcribe a YouTube video using Gemini."
+    "Transcribe a YouTube video using Gemini.
+    Return nil if permission is denied."
 
     | url transcript |
 
@@ -136,11 +138,26 @@ AIAYouTubeEpisode >> episodeGeminiTranscript: episodeId [
 
     transcript := GeminiApi transcribeYouTube: url.
 
-    (transcript isNil or: [ transcript trimBoth isEmpty ])
-        ifTrue: [
-            self error: 'Gemini returned an empty transcript' ].
+    transcript ifNil: [ ^ nil ].
+
+    transcript trimBoth isEmpty ifTrue: [
+        self error: 'Gemini returned an empty transcript' ].
 
     ^ self episodeSplitSentences: transcript
+]
+
+{ #category : 'episode' }
+AIAYouTubeEpisode >> episodeInstallMetadataFrom: temporary to: target [
+    temporary exists ifFalse: [ ^ false ].
+
+    temporary contents trimBoth isEmpty ifTrue: [
+        temporary delete.
+        ^ false ].
+
+    target exists ifTrue: [ target delete ].
+    temporary moveTo: target.
+
+    ^ true
 ]
 
 { #category : 'episode' }
@@ -180,18 +197,36 @@ AIAYouTubeEpisode >> episodeMarkAsUnread: episodeId [
     file writeStream << cleaned; close
 ]
 
-{ #category : 'yt-dlp' }
+{ #category : 'accessing' }
 AIAYouTubeEpisode >> episodeMeta: episodeId [
-	"Fetches video metadata using yt dlp and saves it to a file for the specified episode"
+    "Fetch metadata without overwriting existing metadata
+    if retrieval fails. Return true on success."
 
-	| items command  |
-	items := String lf join: { '%(title)s'. '%(uploader_id)s'. '%(id)s'. 
-		'%(duration)s'. '%(upload_date)s'. '%(description)s' }.
-	command := 'yt-dlp --skip-download --print "' , items , 
-		'" "https://www.youtube.com/watch?v=' , episodeId, 
-		'" > ', self episodePath , episodeId asString,  '_meta.txt'.
-	LibC runCommand: command.
-	
+    | items command target temporary |
+
+    target := ((self episodePath: episodeId),
+        episodeId, '_meta.txt') asFileReference.
+
+    temporary := (target fullName, '.tmp') asFileReference.
+
+    items := String lf join: {
+        '%(title)s'.
+        '%(uploader_id)s'.
+        '%(id)s'.
+        '%(duration)s'.
+        '%(upload_date)s'.
+        '%(description)s'
+    }.
+
+    command := 'yt-dlp --skip-download --print "',
+        items,
+        '" "https://www.youtube.com/watch?v=', episodeId,
+        '" > "', temporary fullName,
+        '" || rm -f "', temporary fullName, '"'.
+
+    LibC runCommand: command.
+
+    ^ self episodeInstallMetadataFrom: temporary to: target
 ]
 
 { #category : 'episode' }
@@ -210,13 +245,13 @@ AIAYouTubeEpisode >> episodePath: episodeId [
 
 { #category : 'episode' }
 AIAYouTubeEpisode >> episodeReload: episodeId [
-    "Reload an episode using YouTube subtitles or Gemini.
-    Preserve the existing transcript if retrieval fails.
-    Preserve the read/unread state."
+    "Reload an episode, preserving existing transcripts
+    and read status if retrieval fails."
 
     | transcript wasRead path |
 
     transcript := self episodeTranscriptWithFallback: episodeId.
+    transcript ifNil: [ ^ nil ].
 
     wasRead := self episodeIsRead: episodeId.
 
@@ -228,6 +263,8 @@ AIAYouTubeEpisode >> episodeReload: episodeId [
     (File named: path) writeStream
         nextPutAll: transcript utf8Encoded;
         close.
+
+    self episodeRemoveVtt: episodeId.
 
     wasRead ifTrue: [
         self episodeMarkAsRead: episodeId ].
@@ -269,6 +306,14 @@ AIAYouTubeEpisode >> episodeRemoveHtmlEntities: aString [
     result := result copyReplaceAll: '&amp;' with: ''.
 
     ^ result trimBoth
+]
+
+{ #category : 'episode' }
+AIAYouTubeEpisode >> episodeRemoveVtt: episodeId [
+    | vtt |
+
+    vtt := (self episodeVttPath: episodeId) asFileReference.
+    vtt exists ifTrue: [ vtt delete ]
 ]
 
 { #category : 'episode' }

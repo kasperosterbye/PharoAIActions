@@ -19,7 +19,7 @@ AIAYouTubeConfiguration class >> fromString: aString [
         yourself
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'episode' }
 AIAYouTubeConfiguration >> automaticallyDownloadEpisodesFor: aChannelName [
     | policy |
 
@@ -30,7 +30,7 @@ AIAYouTubeConfiguration >> automaticallyDownloadEpisodesFor: aChannelName [
     ^ policy = 'automatic'
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'episode' }
 AIAYouTubeConfiguration >> channelGroups [
     "Return groups in the format expected by AIAYouTubeUI."
 
@@ -51,7 +51,7 @@ AIAYouTubeConfiguration >> episodesFor: aChannelName [
     ^ self setting: #episodes forChannel: aChannelName
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'episode' }
 AIAYouTubeConfiguration >> groupForChannel: aChannelHandle [
     "Return the group containing the specified channel."
 
@@ -212,7 +212,7 @@ AIAYouTubeConfiguration >> setting: aKey forChannel: aChannelName [
         ]
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'episode' }
 AIAYouTubeConfiguration >> visibleEpisodes: episodeIds forChannel: aChannelName [
     "Return at most the configured number of episodes.
     The input is assumed to be sorted newest first."

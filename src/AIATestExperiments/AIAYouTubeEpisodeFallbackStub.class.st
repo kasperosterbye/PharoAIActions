@@ -6,14 +6,14 @@ Class {
 	#tag : 'AIAYouTube-Tests'
 }
 
-{ #category : 'as yet unclassified' }
+{ #category : 'stubbing' }
 AIAYouTubeEpisodeFallbackStub >> episodeDownloadVtt: episodeId [
     "Simulate a YouTube subtitle download failure."
 
     self error: 'Simulated YouTube failure'
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'stubbing' }
 AIAYouTubeEpisodeFallbackStub >> episodeGeminiTranscript: episodeId [
     "Simulate successful Gemini transcription."
 

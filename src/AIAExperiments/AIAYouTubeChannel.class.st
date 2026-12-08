@@ -335,7 +335,7 @@ AIAYouTubeChannel >> channelUpdate: channelHandle [
         configuration: configuration
 ]
 
-{ #category : 'private' }
+{ #category : 'channel' }
 AIAYouTubeChannel >> channelUpdateEpisode: episodeId using: anEpisode downloadTranscript: automatic [
     | metadataFile transcriptFile directory |
 
@@ -348,7 +348,8 @@ AIAYouTubeChannel >> channelUpdateEpisode: episodeId using: anEpisode downloadTr
         directory, episodeId, '.txt'.
 
     metadataFile exists ifFalse: [
-        anEpisode episodeMeta: episodeId ].
+        (anEpisode episodeMeta: episodeId)
+            ifFalse: [ ^ self ] ].
 
     (automatic and: [ transcriptFile exists not ]) ifTrue: [
         anEpisode episodeFetch: episodeId ]

@@ -21,6 +21,47 @@ AIAYouTubeEpisodeTest >> testBothTranscriptionMethodsFail [
 ]
 
 { #category : 'tests' }
+AIAYouTubeEpisodeTest >> testEmptyMetadataIsNotInstalled [
+    | directory temporary target |
+
+    directory := FileSystem memory root.
+    temporary := directory / 'temporary.txt'.
+    target := directory / 'episode_meta.txt'.
+
+    temporary writeStream close.
+
+    self deny:
+        (AIAYouTubeEpisode new
+            episodeInstallMetadataFrom: temporary
+            to: target).
+
+    self deny: target exists
+]
+
+{ #category : 'tests' }
+AIAYouTubeEpisodeTest >> testEmptyMetadataPreservesExistingMetadata [
+    | directory temporary target |
+
+    directory := FileSystem memory root.
+    temporary := directory / 'temporary.txt'.
+    target := directory / 'episode_meta.txt'.
+
+    temporary writeStream close.
+
+    target writeStream
+        nextPutAll: 'Existing metadata';
+        close.
+
+    self deny:
+        (AIAYouTubeEpisode new
+            episodeInstallMetadataFrom: temporary
+            to: target).
+
+    self assert: target contents
+        equals: 'Existing metadata'
+]
+
+{ #category : 'tests' }
 AIAYouTubeEpisodeTest >> testEpisodeDownloadVtt [
     "Download subtitles from a real YouTube video."
 
@@ -117,30 +158,29 @@ AIAYouTubeEpisodeTest >> testEpisodeTextRemovesHtmlEntities [
 
 { #category : 'tests' }
 AIAYouTubeEpisodeTest >> testFailedReloadPreservesTranscript [
-    "A failed reload must not overwrite an existing transcript."
+    | directory episode file original |
 
-    | episode path file original |
+    directory := FileLocator temp asFileReference / UUID new asString.
+    directory ensureCreateDirectory.
 
-    episode := AIAYouTubeEpisodeTotalFailureStub new.
-    episode channel: 'SabineHossenfelder'.
+    [
+        episode := AIAYouTubeEpisodeTotalFailureStub new.
+        episode testDirectory: directory.
 
-    path := (episode episodePath: 'jrP7buPo2yA'),
-        'jrP7buPo2yA.txt'.
+        file := directory / 'test.txt'.
+        original := 'Original transcript'.
 
-    file := File named: path.
+        file writeStream
+            nextPutAll: original;
+            close.
 
-    self assert: file exists.
+        self
+            should: [ episode episodeReload: 'test' ]
+            raise: Error.
 
-    original := file readStream contents.
-
-    self
-        should: [
-            episode episodeReload: 'jrP7buPo2yA' ]
-        raise: Error.
-
-    self
-        assert: file readStream contents
-        equals: original
+        self assert: file exists.
+        self assert: file contents equals: original
+    ] ensure: [ directory deleteAll ]
 ]
 
 { #category : 'tests' }
@@ -161,6 +201,37 @@ AIAYouTubeEpisodeTest >> testFallsBackToAutomaticSubtitles [
     self
         assert: (episode instVarNamed: #language)
         equals: 'en-orig'
+]
+
+{ #category : 'tests' }
+AIAYouTubeEpisodeTest >> testFetchRemovesVtt [
+    | directory episode vtt |
+
+    directory := FileLocator temp asFileReference / UUID new asString.
+    directory ensureCreateDirectory.
+
+    [
+        episode := AIAYouTubeEpisodeVttStub new.
+        episode directory: directory.
+
+        vtt := directory / 'test.en-orig.vtt'.
+
+        vtt writeStream
+            nextPutAll: 'A transcript.';
+            close.
+
+        episode episodeFetch: 'test'.
+
+        self assert: (directory / 'test.txt') exists.
+        self deny: vtt exists
+    ] ensure: [ directory deleteAll ]
+]
+
+{ #category : 'tests' }
+AIAYouTubeEpisodeTest >> testFetchUnavailableEpisode [
+    self assert:
+        (AIAYouTubeEpisodeUnavailableStub new
+            episodeFetch: 'unavailable') isNil
 ]
 
 { #category : 'tests' }
@@ -224,6 +295,15 @@ AIAYouTubeEpisodeTest >> testManualAndAutomaticEpisodeDownload [
     ] ensure: [
         directory deleteAll
     ]
+]
+
+{ #category : 'tests' }
+AIAYouTubeEpisodeTest >> testMembersOnlyEpisode [
+    <timeout: 120>
+
+    self assert:
+        (AIAYouTubeEpisode new
+            episodeGeminiTranscript: '5-7HnvLM9S4') isNil
 ]
 
 { #category : 'tests' }
@@ -355,4 +435,35 @@ AIAYouTubeEpisodeTest >> testReloadPreservesReadState [
     ] ensure: [
         directory deleteAll
     ]
+]
+
+{ #category : 'tests' }
+AIAYouTubeEpisodeTest >> testReloadRemovesVtt [
+    | directory episode vtt |
+
+    directory := FileLocator temp asFileReference / UUID new asString.
+    directory ensureCreateDirectory.
+
+    [
+        episode := AIAYouTubeEpisodeVttStub new.
+        episode directory: directory.
+
+        vtt := directory / 'test.en-orig.vtt'.
+
+        vtt writeStream
+            nextPutAll: 'A transcript.';
+            close.
+
+        episode episodeReload: 'test'.
+
+        self assert: (directory / 'test.txt') exists.
+        self deny: vtt exists
+    ] ensure: [ directory deleteAll ]
+]
+
+{ #category : 'tests' }
+AIAYouTubeEpisodeTest >> testReloadUnavailableEpisode [
+    self assert:
+        (AIAYouTubeEpisodeUnavailableStub new
+            episodeReload: 'unavailable') isNil
 ]

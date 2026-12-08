@@ -6,7 +6,7 @@ Class {
 	#tag : 'AIAYouTube-Tests'
 }
 
-{ #category : 'accessing' }
+{ #category : 'stubbing' }
 AIAYouTubeEpisodeUpdateStub >> episodeMeta: episodeId [
     "Simulate downloading metadata without network access."
 
@@ -19,5 +19,7 @@ AIAYouTubeEpisodeUpdateStub >> episodeMeta: episodeId [
 
     file writeStream
         nextPutAll: 'Metadata supplied by the test';
-        close
+        close.
+
+    ^ true
 ]

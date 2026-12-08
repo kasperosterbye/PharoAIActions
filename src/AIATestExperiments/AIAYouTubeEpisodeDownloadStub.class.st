@@ -10,17 +10,17 @@ Class {
 	#tag : 'AIAYouTube-Tests'
 }
 
-{ #category : 'accessing' }
+{ #category : 'stubbing' }
 AIAYouTubeEpisodeDownloadStub >> attempts [
     ^ attempts
 ]
 
-{ #category : 'accessing' }
+{ #category : 'stubbing' }
 AIAYouTubeEpisodeDownloadStub >> availableLanguage: aString [
     availableLanguage := aString
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'stubbing' }
 AIAYouTubeEpisodeDownloadStub >> episodeTryDownloadVtt: episodeId language: lang automatic: isAutomatic [
     "Record the language and subtitle type.
     Simulate subtitle availability."
@@ -30,7 +30,7 @@ AIAYouTubeEpisodeDownloadStub >> episodeTryDownloadVtt: episodeId language: lang
     ^ lang = availableLanguage
 ]
 
-{ #category : 'initialization' }
+{ #category : 'stubbing' }
 AIAYouTubeEpisodeDownloadStub >> initialize [
     super initialize.
     availableLanguage := nil.
