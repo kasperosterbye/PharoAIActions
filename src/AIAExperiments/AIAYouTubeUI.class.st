@@ -159,14 +159,28 @@ AIAYouTubeUI >> channelContextMenu [
 ]
 
 { #category : 'channel' }
+AIAYouTubeUI >> channelStartUpdate: channels [
+    | snapshot |
+    snapshot := channels asArray copy.
+    snapshot ifEmpty: [ ^ self ].
+    [ self channelUpdateGroupsJob: snapshot ]
+        forkAt: Processor userBackgroundPriority
+        named: 'Update selected channel groups'
+]
+
+{ #category : 'channel' }
 AIAYouTubeUI >> channelTypeChangeAction [
     channelTypeList contextMenu: [ self channelTypeContextMenu ].
 
     channelTypeList whenSelectionChangedDo: [ :selection |
-        | selected |
+        | selected previous |
         selected := selection selectedItem.
-        selected ifNotNil: [
-            self showChannelsForType: selected ] ]
+        previous := self propertyAt: #displayedChannelGroup ifAbsent: [ nil ].
+        selected = previous ifFalse: [
+            self propertyAt: #displayedChannelGroup put: selected.
+            selected
+                ifNil: [ self clearChannelDisplay ]
+                ifNotNil: [ self showChannelsForType: selected ] ] ]
 ]
 
 { #category : 'channel' }
@@ -174,10 +188,10 @@ AIAYouTubeUI >> channelTypeContextMenu [
     ^ self newMenu
         addItem: [ :item |
             item
-                name: 'Update all channels';
-                description: 'Download the latest information and episodes for all configured channels';
+                name: 'Update Selected';
+                description: 'Update channels in the selected groups';
                 icon: (self iconNamed: #smallUpdate);
-                action: [ self channelUpdateAll ] ];
+                action: [ self channelUpdateSelectedGroups ] ];
         addItem: [ :item |
             item
                 name: 'Reload configuration';
@@ -203,12 +217,8 @@ Do you want to continue?')
 
 { #category : 'channel' }
 AIAYouTubeUI >> channelUpdateAllButton [
-	|all| 
-	all := self newButton
-		label: 'Update All';
-		help: 'Update all channels not marked with % in file channels.txt';
-		action: [ self channelUpdateAll ].
-	^ all
+    "Compatibility for callers of the old button factory."
+    ^ self channelUpdateSelectedGroupsButton
 ]
 
 { #category : 'channel' }
@@ -231,6 +241,36 @@ AIAYouTubeUI >> channelUpdateAllJob [
 ]
 
 { #category : 'channel' }
+AIAYouTubeUI >> channelUpdateGroupsJob: channels [
+    "Update the captured channels sequentially. Cancellation takes effect between channels."
+    | cancelled |
+    channels ifEmpty: [ ^ self ].
+    cancelled := false.
+    [
+        [ :job |
+            job interruptBlock: [ cancelled := true ].
+            channels withIndexDo: [ :handle :index |
+                cancelled ifTrue: [ ^ self ].
+                job
+                    progress: (index - 1) / channels size
+                    title: 'Updating channel: ', handle asString, ' (',
+                        index asString, ' of ', channels size asString, ')'.
+                self channelUpdateHandle: handle ].
+            job progress: 1
+        ] asJob run
+    ] ensure: [
+        UIManager default defer: [
+            self withWindowDo: [ :window | window title: 'YouTube Browser' ].
+            channelList selectedItem ifNotNil: [ :selected |
+                self showChannel: selected ] ] ]
+]
+
+{ #category : 'channel' }
+AIAYouTubeUI >> channelUpdateHandle: handle [
+    (self channelClassFor: handle) new channelUpdate: handle
+]
+
+{ #category : 'channel' }
 AIAYouTubeUI >> channelUpdateSelected [
     | selected |
 
@@ -249,6 +289,51 @@ AIAYouTubeUI >> channelUpdateSelected [
       named: 'Channel update: ', selected
 ]
 
+{ #category : 'channel' }
+AIAYouTubeUI >> channelUpdateSelectedGroups [
+    "Capture the selected groups and their channels before starting a background job."
+    | groups channels |
+    groups := channelTypeList selectedItems asArray copy.
+    groups ifEmpty: [ ^ self ].
+    channels := self channelsForSelectedGroups: groups.
+    channels ifEmpty: [ ^ self ].
+    (self confirm: 'Updating channels in the selected groups may take several minutes.
+Do you want to continue?') ifFalse: [ ^ self ].
+    self channelStartUpdate: channels
+]
+
+{ #category : 'channel' }
+AIAYouTubeUI >> channelUpdateSelectedGroupsButton [
+    ^ self newButton
+        label: 'Update Selected';
+        help: 'Update channels in the selected groups';
+        action: [ self channelUpdateSelectedGroups ];
+        yourself
+]
+
+{ #category : 'channel' }
+AIAYouTubeUI >> channelsForSelectedGroups: groupNames [
+    "Resolve a snapshot of group names to channels, without updating a channel twice."
+    | groups channels seen |
+    groups := self class channels asOrderedDictionary.
+    channels := OrderedCollection new.
+    seen := Set new.
+    groupNames do: [ :groupName |
+        (groups at: groupName ifAbsent: [ #() ]) do: [ :handle |
+            (seen includes: handle) ifFalse: [
+                seen add: handle.
+                channels add: handle ] ] ].
+    ^ channels asArray
+]
+
+{ #category : 'channel' }
+AIAYouTubeUI >> clearChannelDisplay [
+    channelList items: #().
+    descriptionText text: ''.
+    episodeList items: #().
+    episodeDetail text: ''
+]
+
 { #category : 'layout' }
 AIAYouTubeUI >> defaultLayout [
     | topPanel leftPanel rightPanel |
@@ -258,7 +343,7 @@ AIAYouTubeUI >> defaultLayout [
             add: (SpBoxLayout newVertical
                 add: channelTypeList;
                 add: (SpBoxLayout newHorizontal
-                    add: self channelUpdateAllButton expand: false;
+                    add: self channelUpdateSelectedGroupsButton expand: false;
                     add: self reloadAllYouTubeButton expand: false;
                     add: self episodeUpdateLimitButton expand: false));
             add: channelList;
@@ -714,19 +799,20 @@ AIAYouTubeUI >> formatDate: aDateString [
 
 { #category : 'initialization' }
 AIAYouTubeUI >> initializePresenters [
-	super initializePresenters.
-	channelTypeList := self newList.
-	channelList := self newList.
-	episodeList := self newList.
-	episodeList beMultipleSelection.
-	descriptionText := self newText.
-	episodeDetail := self newText.
-	channelTypeList items: self class channels asOrderedDictionary keys.
-	
-	self channelTypeChangeAction.
-	self channelChangeAction.
-	self episodeChangeAction.
-	self episodeTextAction.
+    super initializePresenters.
+    channelTypeList := self newList.
+    channelTypeList beMultipleSelection.
+    channelList := self newList.
+    episodeList := self newList.
+    episodeList beMultipleSelection.
+    descriptionText := self newText.
+    episodeDetail := self newText.
+    channelTypeList items: self class channels asOrderedDictionary keys.
+
+    self channelTypeChangeAction.
+    self channelChangeAction.
+    self episodeChangeAction.
+    self episodeTextAction
 ]
 
 { #category : 'initialization' }
@@ -740,21 +826,27 @@ AIAYouTubeUI >> initializeWindow: aWindowPresenter [
 
 { #category : 'channel' }
 AIAYouTubeUI >> reloadAllYouTube [
-    | selectedType selectedChannel |
-
-    selectedType := channelTypeList selectedItem.
+    | selectedGroups selectedChannel availableGroups remainingGroups |
+    selectedGroups := channelTypeList selectedItems asArray copy.
     selectedChannel := channelList selectedItem.
 
-    channelTypeList items:
-        self class channels asOrderedDictionary keys.
+    availableGroups := self class channels asOrderedDictionary keys.
+    channelTypeList items: availableGroups.
+    remainingGroups := selectedGroups select: [ :group |
+        availableGroups includes: group ].
+    channelTypeList selectItems: remainingGroups.
 
-    selectedType ifNotNil: [
-        channelTypeList selectItem: selectedType.
-        self showChannelsForType: selectedType ].
-
-    selectedChannel ifNotNil: [
-        channelList selectItem: selectedChannel.
-        self showChannel: selectedChannel ]
+    remainingGroups
+        ifEmpty: [
+            self propertyAt: #displayedChannelGroup put: nil.
+            self clearChannelDisplay ]
+        ifNotEmpty: [
+            self propertyAt: #displayedChannelGroup put: remainingGroups first.
+            self showChannelsForType: remainingGroups first.
+            selectedChannel ifNotNil: [
+                channelList selectItem: selectedChannel.
+                channelList selectedItem ifNotNil: [ :channel |
+                    self showChannel: channel ] ] ]
 ]
 
 { #category : 'channel' }
