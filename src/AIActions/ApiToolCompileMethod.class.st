@@ -19,6 +19,29 @@ ApiToolCompileMethod >> evaluateTool [
 
 { #category : 'evaluating' }
 ApiToolCompileMethod >> executeTool: args [
+    "Compiles the given source in the named class.
+    Normalizes source line endings to CR."
+
+    | class target source protocol selector |
+    super executeTool: args.
+    class := Smalltalk globals at: (args at: 'className') asSymbol ifAbsent: [ ^ 'Error: class not found' ].
+    target := (args at: 'classSide' ifAbsent: [ false ]) ifTrue: [ class classSide ] ifFalse: [ class ].
+
+	 source := ((args at: 'source')
+        copyReplaceAll: String crlf with: String cr)
+        copyReplaceAll: String lf with: String cr.
+
+    protocol := args at: 'protocol' ifAbsent: [ 'as yet unclassified' ].
+    ^ [
+        selector := target compile: source classified: protocol.
+        selector
+            ifNil: [ 'Error: compilation failed (syntax error)' ]
+            ifNotNil: [ target name , '>>#' , selector , ' compiled' ]
+    ] on: Error do: [ :ex | 'Error: ' , ex messageText ]
+]
+
+{ #category : 'evaluating' }
+ApiToolCompileMethod >> executeTool_old: args [
 	"Compiles the given source in the named class (instance or class side). Returns a confirmation or an error message."
 	| class target source protocol selector |
 	super executeTool: args.
