@@ -14,6 +14,13 @@ ManifestAIActions class >> ruleCollectionProtocolRuleV1FalsePositive [
 ]
 
 { #category : 'code-critics' }
+ManifestAIActions class >> ruleInconsistentMethodClassificationRuleV1FalsePositive [
+
+	<ignoreForCoverage>
+	^ #(#(#(#RGPackageDefinition #(#AIActions)) #'2026-12-09T10:58:59.855241+01:00') )
+]
+
+{ #category : 'code-critics' }
 ManifestAIActions class >> ruleLongMethodsRuleV1FalsePositive [
 
 	<ignoreForCoverage>
