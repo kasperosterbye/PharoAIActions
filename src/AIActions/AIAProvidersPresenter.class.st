@@ -277,18 +277,19 @@ AIAProvidersPresenter >> reasoningContextMenu [
 
 { #category : 'layout' }
 AIAProvidersPresenter >> refreshProviders [
-    "Reload model configuration without compiling provider methods.
-    Preserve the selected provider if it remains available."
+    "Reload the provider configuration and update the compiled fallback."
+
     | ailiens activeProviders |
     ailiens := AIAiliensFile reloadFrom: self ailiensDirectory.
+    AIAiliensFile updateDefaultFrom: ailiens.
 
-    activeProviders := ailiens providerNames collect: [ :name |
-        ailiens providerClassFor: name ].
+    activeProviders := AilienApi providers.
 
     (activeProviders includes: AilienApi provider)
         ifFalse: [ AilienApi provider: activeProviders first ].
 
-    providers roots: activeProviders
+    providers roots: activeProviders.
+    self setWindowTitle
 ]
 
 { #category : 'initialization' }

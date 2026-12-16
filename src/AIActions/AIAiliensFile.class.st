@@ -45,14 +45,17 @@ AIAiliensFile class >> current: anAIAiliensFile [
 
 { #category : 'accessing' }
 AIAiliensFile class >> default [
-	"Minimal configuration used when no ailiens.txt exists."
+	"Automatically generated fallback configuration."
 
 	^ self fromString: '# MistralApi
 Look at https://docs.mistral.ai/getting-started/models/models_overview/ to see the list
-- codestral-latest
-- zai-glm-5-2
+- zai-glm-5-4
+- zai-glm-5-3
 - mistral-medium-3-5
-- mistral-large-latest'
+- mistral-large-latest low medium high
+- deepseek-v4-1-flash-1017
+
+'
 ]
 
 { #category : 'accessing' }
@@ -132,6 +135,30 @@ AIAiliensFile class >> reloadFrom: aDirectory [
     candidate providerNames do: [ :name |
         candidate providerClassFor: name ].
     ^ current := candidate
+]
+
+{ #category : 'as yet unclassified' }
+AIAiliensFile class >> updateDefaultFrom: aConfiguration [
+    "Update the compiled fallback from the configured Mistral models."
+
+    | fallback contents source |
+    fallback := aConfiguration mistralConfiguration.
+    fallback ifNil: [ ^ false ].
+
+    (fallback modelNamesFor: #MistralApi) ifEmpty: [ ^ false ].
+
+    contents := fallback contents.
+    contents = self default contents ifTrue: [ ^ false ].
+
+    source := String streamContents: [ :stream |
+        stream
+            nextPutAll: 'default'; cr;
+            tab; nextPutAll: '"Automatically generated fallback configuration."'; cr; cr;
+            tab; nextPutAll: '^ self fromString: ';
+            print: contents ].
+
+    self class compile: source classified: 'accessing'.
+    ^ true
 ]
 
 { #category : 'initialization' }
@@ -216,6 +243,21 @@ AIAiliensFile >> install [
 	classes := self providerNames collect: [ :name | self providerClassFor: name ].
 	classes with: self providerNames do: [ :cls :name |
 		"self compileModelsOf: name into: cls" ]
+]
+
+{ #category : 'as yet unclassified' }
+AIAiliensFile >> mistralConfiguration [
+    "Return a configuration containing only Mistral,
+    or nil if Mistral is not configured."
+
+    (self providerNames includes: #MistralApi)
+        ifFalse: [ ^ nil ].
+
+    ^ self class new
+        addProvider: #MistralApi
+        comment: (comments at: #MistralApi)
+        modelsAndReasoning: (self modelNamesAndReasoningFor: #MistralApi);
+        yourself
 ]
 
 { #category : 'accessing' }

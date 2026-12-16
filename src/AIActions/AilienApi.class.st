@@ -260,11 +260,15 @@ AilienApi class >> providerAndModels [
 
 { #category : 'provider' }
 AilienApi class >> providers [
-	"Concrete providers in AIActions, sorted by name. Test providers in
-	AIActions-Tests are deliberately excluded."
-	^ (self allSubclasses select: [ :cls | cls package name = 'AIActions' ])
-		sort: [ :a :b | a name < b name ];
-		asArray
+    "Return the installed providers named in the active configuration,
+    in configuration order."
+
+    | configuration |
+    configuration := AIAiliensFile current.
+
+    ^ (configuration providerNames collect: [ :providerName |
+        configuration providerClassFor: providerName ])
+        select: [ :cls | cls package name = 'AIActions' ]
 ]
 
 { #category : 'responses' }
