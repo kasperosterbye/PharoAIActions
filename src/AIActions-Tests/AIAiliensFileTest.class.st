@@ -30,6 +30,73 @@ AIAiliensFileTest >> testCurrentReturnsSameInstance [
 ]
 
 { #category : 'tests' }
+AIAiliensFileTest >> testExistingFileDeterminesAvailableProvidersAndModels [
+    "The configuration file determines the available providers,
+    models and reasoning levels."
+
+    | original file |
+    original := AIAiliensFile current.
+    file := rootDirectory / AIAiliensFile fileName.
+    [
+        file writeStreamDo: [ :stream |
+            stream nextPutAll: '# MistralApi
+- alpha
+# ClaudeApi
+- beta low high' ].
+
+        AIAiliensFile reloadFrom: rootDirectory.
+
+        self assert: AilienApi providers
+            equals: { MistralApi. ClaudeApi }.
+        self assert: MistralApi modelNames
+            equals: #( 'alpha' ).
+        self assert: ClaudeApi modelNames
+            equals: #( 'beta' ).
+        self assert: (ClaudeApi reasoningLevelsFor: 'beta')
+            equals: #( #low #high )
+    ] ensure: [
+        AIAiliensFile current: original ]
+]
+
+{ #category : 'tests' }
+AIAiliensFileTest >> testExtractMistralConfiguration [
+    "The fallback configuration must contain only Mistral."
+
+    | configuration fallback |
+    configuration := AIAiliensFile fromString: '# ClaudeApi
+- alpha
+# MistralApi
+Example comment
+- beta
+- gamma low high'.
+
+    fallback := configuration mistralConfiguration.
+
+    self assert: fallback providerNames
+        equals: #( #MistralApi ).
+    self assert: (fallback commentFor: #MistralApi)
+        equals: 'Example comment'.
+    self assert: (fallback modelNamesAndReasoningFor: #MistralApi)
+        equals: {
+            'beta' -> #().
+            'gamma' -> #( #low #high ) }
+]
+
+{ #category : 'tests' }
+AIAiliensFileTest >> testMissingFileOffersOnlyMistralProvider [
+    "A fresh installation must offer only Mistral."
+
+    | original |
+    original := AIAiliensFile current.
+    [
+        AIAiliensFile reloadFrom: rootDirectory.
+        self assert: AilienApi providers
+            equals: { MistralApi }
+    ] ensure: [
+        AIAiliensFile current: original ]
+]
+
+{ #category : 'tests' }
 AIAiliensFileTest >> testParseCommentLinesBelongToTheirProvider [
 	"Comment text in the file replaces the comments now written inside each
 	modelNames method. Lines that are neither headings nor models must
@@ -357,4 +424,50 @@ AIAiliensFileTest >> testSelectionIsAppendedToHistory [
 	self assert: history last providerName equals: #ClaudeApi.
 	self assert: history last modelName equals: 'claude-opus-5'.
 	self assert: history first timestamp <= history last timestamp
+]
+
+{ #category : 'tests' }
+AIAiliensFileTest >> testUpdateDefaultFromConfiguration [
+    "The compiled default must reflect the configured Mistral models."
+
+    | originalSource configuration |
+    originalSource :=
+        (AIAiliensFile class compiledMethodAt: #default) sourceCode.
+
+    configuration := AIAiliensFile fromString: '# ClaudeApi
+- alpha
+# MistralApi
+Mistral''s models
+- beta low high'.
+
+    [
+        AIAiliensFile updateDefaultFrom: configuration.
+
+        self assert: AIAiliensFile default contents
+            equals: configuration mistralConfiguration contents
+    ] ensure: [
+        AIAiliensFile class
+            compile: originalSource
+            classified: 'accessing' ]
+]
+
+{ #category : 'tests' }
+AIAiliensFileTest >> testUpdateDefaultPreservesUnchangedMethod [
+    "Do not recompile or erase a valid fallback unnecessarily."
+
+    | original |
+    original := AIAiliensFile class compiledMethodAt: #default.
+
+    AIAiliensFile updateDefaultFrom: AIAiliensFile default.
+
+    AIAiliensFile updateDefaultFrom:
+        (AIAiliensFile fromString: '# ClaudeApi
+- alpha').
+
+    AIAiliensFile updateDefaultFrom:
+        (AIAiliensFile fromString: '# MistralApi').
+
+    self assert:
+        (AIAiliensFile class compiledMethodAt: #default)
+        identicalTo: original
 ]
