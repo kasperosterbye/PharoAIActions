@@ -84,18 +84,34 @@ ClaudeApi >> jsonHistory [
 
 { #category : 'adding' }
 ClaudeApi >> toolSpecification [
-    "Translate the common registered tool specifications to Claude's format."
-    ^ super toolSpecification collect: [ :tool |
-        | function |
-        function := tool at: 'function'.
-        Dictionary newFrom: {
-            'name' -> (function at: 'name').
-            'description' -> (function at: 'description').
-            'input_schema' -> (function at: 'parameters') } ]
+	"Translate the common registered tool specifications to Claude's format.
+	Claude refuses requests that ask for its reasoning, so the rationale
+	asks only for a short description of the action."
+
+	^ super toolSpecification collect: [ :tool |
+		| function parameters |
+		function := tool at: 'function'.
+		parameters := function at: 'parameters'.
+		(parameters at: 'properties') at: 'rationale' put: (Dictionary newFrom: {
+			'type' -> 'string'.
+			'description' -> 'One short sentence telling the user what this tool call does.' }).
+		Dictionary newFrom: {
+			'name' -> (function at: 'name').
+			'description' -> (function at: 'description').
+			'input_schema' -> parameters } ]
 ]
 
 { #category : 'adding' }
 ClaudeApi >> znClientEntity [
-    "Add Claude's token limit to the common request, which includes tools only when enabled."
-    ^ super znClientEntity , { 'max_tokens' -> 32000 }
+	"Add Claude's token limit, and send the reasoning level in Claude's own format."
+
+	| entity |
+	entity := super znClientEntity reject: [ :each |
+		each key = 'reasoning_effort' ].
+	entity := entity , { 'max_tokens' -> 32000 }.
+	self reasoningLevel ifNotNil: [ :level |
+		entity := entity , {
+			'output_config' -> (Dictionary newFrom: {
+				'effort' -> level asString }) } ].
+	^ entity
 ]

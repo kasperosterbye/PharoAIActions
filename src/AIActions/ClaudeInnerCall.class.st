@@ -44,18 +44,25 @@ Class {
 
 { #category : 'adding' }
 ClaudeInnerCall >> check [
-	"Continues tool calls writes assistant content or handles api errors"
+	"Continues tool calls, writes assistant content, or handles api errors and empty replies"
 
-	| message content |
-	(llmReply includesKey: 'error') ifTrue: [ 
+	| message toolCalls text |
+	(llmReply includesKey: 'error') ifTrue: [
 		self responseError.
 		^ '*notool*' ].
 	message := llmReply at: 'content'.
-	content := message select: [ :block | (block at: 'type') = 'tool_use' ].
-	content isEmpty ifTrue: [
-			outer history assistant: ((message detect: [ :b | (b at: 'type') = 'text' ]) at: 'text'). " from: self"
-			^ '*notool*' ].
-	^ message 
+	toolCalls := message select: [ :block | (block at: 'type') = 'tool_use' ].
+	toolCalls isEmpty ifFalse: [ ^ message ].
+	text := message
+		detect: [ :block | (block at: 'type') = 'text' ]
+		ifFound: [ :block | block at: 'text' ]
+		ifNone: [
+			'API Error: no text in reply. stop_reason: '
+				, (llmReply at: 'stop_reason' ifAbsent: [ nil ]) asString
+				, ', details: '
+				, (STONJSON toString: (llmReply at: 'stop_details' ifAbsent: [ nil ])) ].
+	outer history assistant: text.
+	^ '*notool*'
 ]
 
 { #category : 'adding' }
