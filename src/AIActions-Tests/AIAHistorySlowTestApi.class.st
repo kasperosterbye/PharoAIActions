@@ -27,13 +27,13 @@ AIAHistorySlowTestApi >> loadResponse: aHistory [
     Semaphore new wait
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAHistorySlowTestApi >> respondImmediately [
     "Simulate a successful API response without contacting an LLM."
     self responseWaitingInSecs: 2
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAHistorySlowTestApi >> waitUntilStarted [
     "Wait until the simulated API request has started."
     started wait

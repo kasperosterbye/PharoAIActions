@@ -10,6 +10,11 @@ Class {
 }
 
 { #category : 'accessing' }
+AIAHistoryPresenterTestApi class >> info [
+    ^ 'AIAHistoryPresenterTestApi: test-model'
+]
+
+{ #category : 'accessing' }
 AIAHistoryPresenterTestApi >> loadResponse: aHistory [
 	aHistory assistant: 'Deterministic test response'
 ]

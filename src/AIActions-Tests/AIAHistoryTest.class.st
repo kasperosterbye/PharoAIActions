@@ -18,7 +18,7 @@ Class {
 	#tag : 'AIApi-Tests'
 }
 
-{ #category : 'as yet unclassified' }
+{ #category : 'private' }
 AIAHistoryTest >> historyWithToolArguments: arguments [
     | history message |
     history := AIAHistory basicNew.
