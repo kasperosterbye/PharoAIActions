@@ -18,6 +18,27 @@ Class {
 	#tag : 'AIApi-Tests'
 }
 
+{ #category : 'as yet unclassified' }
+AIAHistoryTest >> historyWithToolArguments: arguments [
+    | history message |
+    history := AIAHistory basicNew.
+    message := String cr join: {
+        '[tool_call]'.
+        'name: getWeather'.
+        'arguments: ', arguments.
+        '[tool_response]'.
+        'result: 4 degrees' }.
+
+    history
+        instVarNamed: #preHistories put: OrderedCollection new;
+        instVarNamed: #firstRoles put: OrderedCollection new;
+        instVarNamed: #lastRoles put: OrderedCollection new;
+        instVarNamed: #messages put:
+            (OrderedCollection with: 'assistant' -> message).
+
+    ^ history
+]
+
 { #category : 'running' }
 AIAHistoryTest >> setUp [
 	super setUp.
@@ -197,6 +218,55 @@ AIAHistoryTest >> testDefaultApiFollowsCurrentProvider [
 		self assert: refAIAHistory api class equals: MistralApi
 	] ensure: [
 		AilienApi provider: originalProvider ]
+]
+
+{ #category : 'tests' }
+AIAHistoryTest >> testDisplayPreservesLegacyToolCall [
+    | history |
+    history := self historyWithToolArguments:
+        '{"city":["Oslo"]}'.
+
+    self assert: history displayMessageList
+        equals: history apiMessageList
+]
+
+{ #category : 'tests' }
+AIAHistoryTest >> testDisplayPreservesMalformedArguments [
+    | history |
+    history := self historyWithToolArguments: 'Invalid JSON'.
+
+    self assert: history displayMessageList
+        equals: history apiMessageList
+]
+
+{ #category : 'tests' }
+AIAHistoryTest >> testDisplayPreservesOriginalHistory [
+    | history original |
+    history := self historyWithToolArguments:
+        '{"city":["Oslo"],"rationale":"Compare temperatures"}'.
+
+    original := history messages first value copy.
+    history displayMessageList.
+
+    self assert: history messages first value equals: original.
+    self assert: history apiMessageList first value equals: original
+]
+
+{ #category : 'tests' }
+AIAHistoryTest >> testDisplaySeparatesRationale [
+    | history lines |
+    history := self historyWithToolArguments:
+        '{"city":["Oslo"],"rationale":"Compare temperatures"}'.
+
+    lines := history displayMessageList first value lines.
+
+    self assert: lines asArray equals: #(
+        '[tool_call]'
+        'name: getWeather'
+        'rationale: Compare temperatures'
+        'arguments: {"city":["Oslo"]}'
+        '[tool_response]'
+        'result: 4 degrees')
 ]
 
 { #category : 'tests' }

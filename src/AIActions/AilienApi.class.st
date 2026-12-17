@@ -336,6 +336,21 @@ AilienApi >> errorResponse: jsonResponse [
 		ifFalse: [ ^ ErrorResponse ]
 ]
 
+{ #category : 'trait tools support' }
+AilienApi >> executeToolNamed: aName withArgs: args [
+    | executionArgs |
+    executionArgs := args copy.
+    executionArgs removeKey: 'rationale' ifAbsent: [].
+
+    self toolList do: [ :toolClass |
+        | tool |
+        tool := toolClass new.
+        tool name = aName ifTrue: [
+            ^ tool executeTool: executionArgs ] ].
+
+    ^ 'Unknown tool: ', aName
+]
+
 { #category : 'accessing' }
 AilienApi >> history [
 
@@ -457,10 +472,22 @@ AilienApi >> responseWaitingInSecs: anObject [
 
 { #category : 'adding' }
 AilienApi >> toolSpecification [
-	"Returns a collection of tool specifications for all registered API tool subclasses"
-	| all |
-	all := AilienApiTool toolList collect: [ :tool |  tool new evaluateTool ].
-   ^ all 
+    | all |
+    all := AilienApiTool toolList collect: [ :toolClass |
+        | spec parameters properties |
+        spec := toolClass new evaluateTool.
+        parameters := (spec at: 'function') at: 'parameters'.
+        properties := parameters at: 'properties'.
+
+        properties at: 'rationale' put: (Dictionary newFrom: {
+            'type' -> 'string'.
+            'description' -> 'For simple tool calls, briefly state their purpose. For investigative or dependent tool calls, explicitly describe all three elements: (1) what was learned from previous calls, (2) what remains uncertain, and (3) why the chosen action is preferable to alternatives. Do not merely describe the action itself.' }).
+
+        parameters at: 'required' put:
+            ((parameters at: 'required') copyWith: 'rationale').
+
+        spec ].
+    ^ all
 ]
 
 { #category : 'accessing' }

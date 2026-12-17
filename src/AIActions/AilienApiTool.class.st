@@ -12,14 +12,15 @@ Class {
 
 { #category : 'trait tools support' }
 AilienApiTool class >> executeToolNamed: aName withArgs: args [
-    "Find and execute a registered tool by name, returning its result
-    without requiring an LLM or conversation history."
+    | executionArgs |
+    executionArgs := args copy.
+    executionArgs removeKey: 'rationale' ifAbsent: [].
 
     self toolList do: [ :toolClass |
         | tool |
         tool := toolClass new.
         tool name = aName ifTrue: [
-            ^ tool executeTool: args ] ].
+            ^ tool executeTool: executionArgs ] ].
 
     ^ 'Unknown tool: ', aName
 ]
