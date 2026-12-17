@@ -10,6 +10,20 @@ Class {
 }
 
 { #category : 'tests' }
+AilienApiToolsTest >> testAllToolsAdvertiseRationale [
+    AilienApi basicNew toolSpecification do: [ :spec |
+        | parameters properties |
+        parameters := (spec at: 'function') at: 'parameters'.
+        properties := parameters at: 'properties'.
+
+        self assert: (properties includesKey: 'rationale').
+        self assert: ((properties at: 'rationale') at: 'type')
+            equals: 'string'.
+        self assert: ((parameters at: 'required')
+            includes: 'rationale') ]
+]
+
+{ #category : 'tests' }
 AilienApiToolsTest >> testClaudeToolsRespectInstanceSettingAndUseRegistry [
     | original api entity tools |
     original := AilienApi allToolsEnabled.
@@ -25,6 +39,36 @@ AilienApiToolsTest >> testClaudeToolsRespectInstanceSettingAndUseRegistry [
         api toolsEnabled: false.
         self deny: (api znClientEntity asDictionary includesKey: 'tools')
     ] ensure: [ AilienApi allToolsEnabled: original ]
+]
+
+{ #category : 'tests' }
+AilienApiToolsTest >> testDispatchAcceptsLegacyArguments [
+    | args result |
+    args := Dictionary newFrom: { 'value' -> 'example' }.
+
+    result := AilienApiToolRationaleStub
+        executeToolNamed: 'rationaleStub'
+        withArgs: args.
+
+    self assert: result equals: args
+]
+
+{ #category : 'tests' }
+AilienApiToolsTest >> testDispatchRemovesRationale [
+    | args result |
+    args := Dictionary newFrom: {
+        'value' -> 'example'.
+        'rationale' -> 'Testing the tool' }.
+
+    result := AilienApiToolRationaleStub
+        executeToolNamed: 'rationaleStub'
+        withArgs: args.
+
+    self assert: result equals:
+        (Dictionary newFrom: { 'value' -> 'example' }).
+
+    self assert: (args at: 'rationale')
+        equals: 'Testing the tool'
 ]
 
 { #category : 'tests' }
@@ -131,6 +175,30 @@ AilienApiToolsTest >> testLynxReadUrl [
     self assert: (result includesSubstring: 'documentation examples').
     self deny: (result includesSubstring: '<html').
     self assert: result isNotEmpty
+]
+
+{ #category : 'tests' }
+AilienApiToolsTest >> testOriginalToolSpecificationsArePreserved [
+    | originals specifications |
+    originals := AilienApiTool toolList collect: [ :cls |
+        cls new evaluateTool ].
+    specifications := AilienApi basicNew toolSpecification.
+
+    self assert: specifications size equals: originals size.
+
+    specifications with: originals do: [ :spec :original |
+        | copy parameters |
+        copy := spec deepCopy.
+        parameters := (copy at: 'function') at: 'parameters'.
+
+        (parameters at: 'properties')
+            removeKey: 'rationale' ifAbsent: [].
+
+        parameters at: 'required' put:
+            ((parameters at: 'required')
+                reject: [ :each | each = 'rationale' ]).
+
+        self assert: copy equals: original ]
 ]
 
 { #category : 'tests' }

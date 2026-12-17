@@ -239,7 +239,14 @@ AIAHistory >> comment: aString [
 
 { #category : 'accessing' }
 AIAHistory >> displayMessageList [
-	^ self messageListIncludingComments: true
+    ^ (self messageListIncludingComments: true)
+        collect: [ :message |
+            (message key = 'assistant' and: [
+                message value beginsWith: '[tool_call]' ])
+                ifTrue: [
+                    message key ->
+                        (self formatToolCallForDisplay: message value) ]
+                ifFalse: [ message ] ]
 ]
 
 { #category : 'accessing' }
@@ -257,6 +264,49 @@ AIAHistory >> fileStore: aFileStore [
 { #category : 'accessing' }
 AIAHistory >> firstRoles [
 	^ firstRoles
+]
+
+{ #category : 'formatting' }
+AIAHistory >> formatToolCallForDisplay: text [
+    | separator argumentsMarker responseMarker
+      argumentsStart responseStart json arguments rationale |
+
+    separator := (text beginsWith: '[tool_call]', String crlf)
+        ifTrue: [ String crlf ]
+        ifFalse: [
+            (text beginsWith: '[tool_call]', String cr)
+                ifTrue: [ String cr ]
+                ifFalse: [ String lf ] ].
+
+    argumentsMarker := separator, 'arguments: '.
+    responseMarker := separator, '[tool_response]', separator.
+
+    argumentsStart := text findString: argumentsMarker.
+    argumentsStart = 0 ifTrue: [ ^ text ].
+
+    responseStart := text
+        findString: responseMarker
+        startingAt: argumentsStart + argumentsMarker size.
+    responseStart = 0 ifTrue: [ ^ text ].
+
+    json := text
+        copyFrom: argumentsStart + argumentsMarker size
+        to: responseStart - 1.
+
+    arguments := [ STONJSON fromString: json ]
+        on: Error do: [ :error | ^ text ].
+
+    (arguments isDictionary and: [
+        arguments includesKey: 'rationale' ])
+            ifFalse: [ ^ text ].
+
+    rationale := arguments removeKey: 'rationale'.
+    rationale isString ifFalse: [ ^ text ].
+
+    ^ (text copyFrom: 1 to: argumentsStart - 1),
+        separator, 'rationale: ', rationale,
+        separator, 'arguments: ', (STONJSON toString: arguments),
+        (text copyFrom: responseStart to: text size)
 ]
 
 { #category : 'accessing' }
